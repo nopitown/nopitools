@@ -77,6 +77,42 @@ Reply:
 - The most variations per request is `min(AGENT_TOOL_CALL_LIMIT, AGENT_MODEL_CALL_LIMIT - 1)`: 9 with the defaults.
 - If any icon can't be generated (for example the model refuses), you get `502` and the units are still used.
 
+## Post me
+
+Reads one post from your Directus through its MCP server and makes:
+
+- a LinkedIn draft, following `templates/linkedin.md`
+- an infographic summarising the post, using `templates/infographic.png` as the layout reference
+
+It uses 2 units of your daily limit.
+
+```bash
+curl -X POST http://localhost:8000/post-me \
+  -H "X-Client-Secret: $CLIENT_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"post_id": "42"}'
+```
+
+Reply:
+
+```json
+{
+  "draft": "…the LinkedIn text…",
+  "draft_file": "output/post-me/<run-id>/linkedin.md",
+  "infographic_file": "output/post-me/<run-id>/infographic.png"
+}
+```
+
+Setup:
+
+1. In Directus, create a user whose role can only **read** your posts collection, and generate a token for it. Directus's MCP tools can also create, update and delete, so this read-only user is what keeps your content safe.
+2. Set `DIRECTUS_MCP_URL` (for example `http://localhost:8055/mcp`), `DIRECTUS_TOKEN` and `DIRECTUS_POSTS_COLLECTION` in `.env`.
+3. Put your two templates in `templates/`.
+
+Responses: `404` if the post doesn't exist (or the token can't read it), `500` if a template is missing (no units used), `502` if Directus can't be reached or the draft or infographic wasn't produced.
+
+Always proofread the infographic: image models can misspell words.
+
 ## Private folders
 
 `input/`, `templates/` and `output/` are ignored by git. Your reference images, templates and generated files stay on your machine.

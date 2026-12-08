@@ -8,10 +8,13 @@ import redis.asyncio as aioredis
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 from PIL import Image
+from pydantic import BaseModel, StringConstraints
 
-from . import models
+from . import directus, models
 from .config import Settings
+from .directus import PostNotFound
 from .icon_me import run_icon_me
+from .post_me import INFOGRAPHIC_TEMPLATE, LINKEDIN_TEMPLATE, run_post_me
 from .images import GenerationFailed
 from .quota import QuotaExceeded, QuotaUnavailable, reserve
 from .security import client_ip, require_client
@@ -19,7 +22,13 @@ from .security import client_ip, require_client
 ALLOWED_IMAGES = {"PNG": ("image/png", ".png"), "JPEG": ("image/jpeg", ".jpg"), "WEBP": ("image/webp", ".webp")}
 
 
-def create_app(settings: Settings | None = None, redis=None, text_model=None, image_model=None) -> FastAPI:
+class PostMeRequest(BaseModel):
+    post_id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+def create_app(
+    settings: Settings | None = None, redis=None, text_model=None, image_model=None, post_loader=None
+) -> FastAPI:
     settings = settings or Settings()
     app = FastAPI(
         title="Nopitools",
@@ -33,6 +42,7 @@ def create_app(settings: Settings | None = None, redis=None, text_model=None, im
     # Real Gemini models are built on first use, so the app starts without a key.
     app.state.text_model = text_model
     app.state.image_model = image_model
+    app.state.post_loader = post_loader or (lambda post_id: directus.load_post(settings, post_id))
 
     def text():
         if app.state.text_model is None:
@@ -55,6 +65,10 @@ def create_app(settings: Settings | None = None, redis=None, text_model=None, im
     @app.exception_handler(GenerationFailed)
     async def generation_failed(_: Request, e: GenerationFailed):
         return JSONResponse({"detail": str(e)}, status_code=502)
+
+    @app.exception_handler(PostNotFound)
+    async def post_not_found(_: Request, e: PostNotFound):
+        return JSONResponse({"detail": "Post not found"}, status_code=404)
 
     @app.get("/health")
     def health() -> dict:
@@ -90,6 +104,28 @@ def create_app(settings: Settings | None = None, redis=None, text_model=None, im
         out_dir = settings.data_dir / "output" / "icon-me" / run_id
         paths = await run_icon_me(text(), image(), data, mime, variations, out_dir, settings)
         return {"files": [str(p.relative_to(settings.data_dir)) for p in paths]}
+
+    @app.post("/post-me")
+    async def post_me(request: Request, body: PostMeRequest) -> dict:
+        # 1. Templates must exist before spending any allowance.
+        templates_dir = settings.data_dir / "templates"
+        for name in (LINKEDIN_TEMPLATE, INFOGRAPHIC_TEMPLATE):
+            if not (templates_dir / name).is_file():
+                raise HTTPException(500, f"Missing template: templates/{name}")
+
+        # 2. Reserve two units: the draft and the infographic.
+        await reserve(app.state.redis, settings, client_ip(request), 2)
+
+        # 3. Generate.
+        out_dir = settings.data_dir / "output" / "post-me" / uuid.uuid4().hex[:12]
+        draft, infographic = await run_post_me(
+            text(), image(), body.post_id, app.state.post_loader, templates_dir, out_dir, settings
+        )
+        return {
+            "draft": draft,
+            "draft_file": str((out_dir / "linkedin.md").relative_to(settings.data_dir)),
+            "infographic_file": str(infographic.relative_to(settings.data_dir)),
+        }
 
     return app
 
