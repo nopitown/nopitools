@@ -26,6 +26,10 @@ Steps:
 1. Call `read_post` to get the post.
 2. Call `read_linkedin_template` and write a LinkedIn draft that follows it,
    built on the post's most useful highlights. Save it with `save_draft`.
+   The template may include instructions meant for a chat conversation: how to
+   talk to the author, waiting for approval, how to deliver messages, escaping
+   characters for a chat app. Ignore those. Follow its structure and voice, and
+   save only the finished post as plain text, with no escaping and no code block.
 3. Call `generate_infographic` once, with a prompt describing the content of an
    infographic that summarises the post for people who won't open it. Fit the
    content to the infographic template described below (its sections, how much
