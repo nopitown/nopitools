@@ -18,6 +18,14 @@ Every setting, including all limits, lives in `.env`. See `.env.example` for the
 
 ## Run
 
+Start Redis (it keeps the daily counts):
+
+```bash
+docker compose up -d
+```
+
+Then start the API:
+
 ```bash
 uv run uvicorn nopitools.api:create_app --factory --no-proxy-headers
 ```
@@ -31,6 +39,21 @@ curl -H "X-Client-Secret: $CLIENT_SECRET" http://localhost:8000/health
 ```
 
 A missing or wrong secret gets `403`. Interactive docs (`/docs`) are turned off.
+
+## Daily limits
+
+Limits count **generated outputs**, not requests: each icon, LinkedIn draft or infographic uses 1. An Icon me request for 4 icons uses 4; a Post me request uses 2.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `DAILY_LIMIT_PER_IP` | 10 | Outputs one IP can generate per day |
+| `DAILY_LIMIT_TOTAL` | 30 | Outputs everyone together can generate per day |
+| `AGENT_MODEL_CALL_LIMIT` | 10 | Most times an agent may call the text model in one request |
+| `AGENT_TOOL_CALL_LIMIT` | 10 | Most tool calls an agent may make in one request |
+
+Days reset at midnight UTC. Over a limit gets `429`. If Redis is down, requests get `503` rather than running without limits.
+
+Outputs are reserved before generation starts and aren't refunded if it fails, so a failing request can't be retried for free forever.
 
 ## Private folders
 
