@@ -65,7 +65,7 @@ Outputs are reserved before generation starts and aren't refunded if it fails, s
 cp -r examples/templates templates
 ```
 
-Then replace them with your own: your voice in `linkedin.md`, your brand in `infographic/template.md`, and your own artwork for the reference and faces. The placeholder images are drawn by `examples/make_example_images.py`.
+Then replace them with your own: your voice in `linkedin.md`, your brand in `infographic/template.md`, and your own artwork for the reference and faces. The example images are simple placeholders.
 
 ### What goes where
 
