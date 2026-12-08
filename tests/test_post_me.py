@@ -256,3 +256,27 @@ def test_with_illustration_the_model_is_not_told_to_leave_it_out(settings, redis
     client.post("/post-me", json={"post_id": "42", "illustration": True})
     texts, _ = sent(image_model)
     assert "Do not include the large illustration" not in texts
+
+
+def test_with_illustration_uses_the_illustrated_reference(settings, redis, templates):
+    illustrated = png_bytes("purple")
+    (templates / "infographic" / "reference-illustration.png").write_bytes(illustrated)
+    client, image_model = make_client(settings, redis, HAPPY)
+    assert client.post("/post-me", json={"post_id": "42", "illustration": True}).status_code == 200
+    _, images = sent(image_model)
+    assert images[0] == as_data_url(illustrated)
+
+
+def test_without_illustration_ignores_the_illustrated_reference(settings, redis, templates):
+    (templates / "infographic" / "reference-illustration.png").write_bytes(png_bytes("purple"))
+    client, image_model = make_client(settings, redis, HAPPY)
+    assert client.post("/post-me", json={"post_id": "42"}).status_code == 200
+    _, images = sent(image_model)
+    assert images[0] == as_data_url((templates / "infographic" / "reference.png").read_bytes())
+
+
+def test_with_illustration_falls_back_to_the_plain_reference(settings, redis, templates):
+    client, image_model = make_client(settings, redis, HAPPY)
+    assert client.post("/post-me", json={"post_id": "42", "illustration": True}).status_code == 200
+    _, images = sent(image_model)
+    assert images[0] == as_data_url((templates / "infographic" / "reference.png").read_bytes())

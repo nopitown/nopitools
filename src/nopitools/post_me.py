@@ -18,7 +18,8 @@ IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
 
 @dataclass(frozen=True)
 class InfographicTemplate:
-    """templates/infographic/: template.md, reference.*, faces/*, and an optional illustration.*"""
+    """templates/infographic/: template.md, reference.*, faces/*, and optionally
+    illustration.* plus reference-illustration.* (used when the illustration is asked for)."""
 
     description: str
     reference: Reference
@@ -35,7 +36,9 @@ def load_infographic_template(templates_dir: Path, with_illustration: bool) -> I
     folder = templates_dir / INFOGRAPHIC_DIR
     if not (folder / "template.md").is_file():
         raise TemplateError(f"Missing templates/{INFOGRAPHIC_DIR}/template.md")
-    reference_path = _find(folder, "reference")
+    # With the big illustration, prefer the example that shows it; otherwise
+    # the example without it, so the model isn't tempted to copy one.
+    reference_path = (with_illustration and _find(folder, "reference-illustration")) or _find(folder, "reference")
     if reference_path is None:
         raise TemplateError(f"Missing templates/{INFOGRAPHIC_DIR}/reference.png (or .jpg / .webp)")
     face_paths = image_files(folder / "faces")

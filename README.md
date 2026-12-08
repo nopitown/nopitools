@@ -67,7 +67,8 @@ templates/
 ├── linkedin.md             Post me: guide for the LinkedIn text
 └── infographic/            Post me: infographic template
     ├── template.md         text description of the layout and style
-    ├── reference.webp      an example infographic to match (.png / .jpg also work)
+    ├── reference.webp      an example infographic to match, without the big illustration (.png / .jpg also work)
+    ├── reference-illustration.webp   optional: the example with the big illustration, used when asked
     ├── illustration.png    optional: big illustration, only sent when asked
     └── faces/              small cartoon faces; the agent picks one per infographic
 ```
