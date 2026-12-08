@@ -34,8 +34,8 @@ def _setup_logging() -> None:
 
 class PostMeRequest(BaseModel):
     post_id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
-    # Big illustration of the author in the infographic. Off by default.
-    illustration: bool = False
+    # Accessories to include for sure, by name. Needed for those labelled only_on_request.
+    use: list[str] = []
 
 
 class IconMeRequest(BaseModel):
@@ -140,7 +140,13 @@ def create_app(
         templates_dir = settings.data_dir / "templates"
         if not (templates_dir / LINKEDIN_TEMPLATE).is_file():
             raise HTTPException(500, f"Missing template: templates/{LINKEDIN_TEMPLATE}")
-        infographic = load_infographic_template(templates_dir, with_illustration=body.illustration)
+        infographic = load_infographic_template(templates_dir)
+        use = body.use
+        unknown = [name for name in use if name not in infographic.accessories]
+        if unknown:
+            raise HTTPException(422, f"Unknown accessories: {', '.join(unknown)}")
+        if len(set(use)) != len(use) or len(use) > settings.max_accessories:
+            raise HTTPException(422, f"`use` takes up to {settings.max_accessories} different accessories")
         text_model, image_model = gemini()
         load_post = post_loader_or_fail()
 
@@ -149,15 +155,16 @@ def create_app(
 
         # 3. Generate.
         out_dir = settings.data_dir / "output" / "post-me" / uuid.uuid4().hex[:12]
-        draft, infographic = await run_post_me(
-            text_model, image_model, body.post_id, load_post, templates_dir, infographic, out_dir, settings
+        result = await run_post_me(
+            text_model, image_model, body.post_id, load_post, templates_dir, infographic, use, out_dir, settings
         )
         files = {
             "draft_file": str((out_dir / "linkedin.md").relative_to(settings.data_dir)),
-            "infographic_file": str(infographic.relative_to(settings.data_dir)),
+            "infographic_file": str(result.infographic.relative_to(settings.data_dir)),
         }
-        save_meta(out_dir, {"post_id": body.post_id, "illustration": body.illustration, **files})
-        return {"draft": draft, **files}
+        visuals = {"reference": result.reference, "accessories": result.accessories}
+        save_meta(out_dir, {"post_id": body.post_id, **visuals, **files})
+        return {"draft": result.draft, **files, **visuals}
 
     @app.get("/post-me")
     def list_post_runs(limit: Annotated[int, Query(ge=1, le=200)] = 50) -> dict:

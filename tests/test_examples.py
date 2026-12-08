@@ -13,8 +13,8 @@ def test_example_icon_references_load():
 
 
 def test_example_infographic_template_loads():
-    template = load_infographic_template(EXAMPLES, with_illustration=False)
-    assert template.faces and template.description.strip()
+    template = load_infographic_template(EXAMPLES)
+    assert template.references and template.accessories and template.description.strip()
 
 
 def test_example_linkedin_guide_exists():

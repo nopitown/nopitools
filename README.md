@@ -65,23 +65,7 @@ Outputs are reserved before generation starts and aren't refunded if it fails, s
 cp -r examples/templates templates
 ```
 
-Then replace them with your own: your voice in `linkedin.md`, your brand in `infographic/template.md`, and your own artwork for the reference and faces. The example images are simple placeholders.
-
-### Adding your own images
-
-Use the `nopitools-assets` command, which resizes and compresses each image and saves it in the right place:
-
-```bash
-uv run nopitools-assets face wink.png --name wink          # infographic face
-uv run nopitools-assets icon question.png --name question  # Icon me reference
-uv run nopitools-assets illustration me.png                 # big illustration
-uv run nopitools-assets reference example.png               # example infographic
-uv run nopitools-assets reference example-big.png --with-illustration
-```
-
-It accepts PNG, JPEG, WEBP, and SVG on macOS. It refuses to replace an existing file unless you pass `--force`.
-
-With Claude Code, the `add-asset` skill (`.claude/skills/add-asset/`) does this for you: share the images or text templates and it works out where each goes.
+Then replace them with your own: your voice in `linkedin.md`, your brand in `infographic/template.md`, and your own images. The example images are simple placeholders.
 
 ### What goes where
 
@@ -89,23 +73,56 @@ Everything both tools use lives in `templates/` (ignored by git):
 
 ```
 templates/
-├── icon-references/        Icon me: images of your character (all are sent every time)
-│   ├── face-1.png
-│   └── face-2.png
-├── linkedin.md             Post me: guide for the LinkedIn text
-└── infographic/            Post me: infographic template
-    ├── template.md         text description of the layout and style
-    ├── reference.webp      an example infographic to match, without the big illustration (.png / .jpg also work)
-    ├── reference-illustration.webp   optional: the example with the big illustration, used when asked
-    ├── illustration.png    optional: big illustration, only sent when asked
-    └── faces/              small cartoon faces; the agent picks one per infographic
+├── icon-references/          Icon me: images of your character (all are sent every time)
+├── linkedin.md               Post me: guide for the LinkedIn text
+└── infographic/
+    ├── template.md           text description of the layout, style and content rules
+    ├── references/           example infographics, each with a label (<name>.webp + <name>.md)
+    └── accessories/          images the infographic may use: faces, logo, illustration…
+                              each with a label (<name>.png + <name>.md)
 ```
 
-Keep reference images small, because every image sent costs tokens. Per Gemini's docs, an image up to 384×384 costs the minimum, and bigger ones are split into 768×768 tiles. So: faces and illustrations up to 384 px, and the infographic reference at 768×768.
+### Accessories and labels
 
-File size is a separate thing from tokens: tokens depend on pixels, but smaller files upload faster. Drawings with transparency compress well as 256-colour PNG; a reference without transparency is smallest as WEBP.
+Each reference and accessory has a label next to it, describing what it is and when to use it:
 
-Every template is checked before any of your daily limit is used. A missing or broken one gets `500` naming the file.
+```
+---
+only_on_request: false
+---
+Small winking face. Right after the headline's last word, for playful posts.
+```
+
+Post me works in three steps:
+
+1. **Labelling, once:** when you add an image, Gemini drafts its label from the image. Edit it if you like.
+2. **Choosing, each run:** the agent reads only the labels (text, no images) and picks one reference and up to `MAX_ACCESSORIES` accessories (default 3) that fit the post. Code checks the choice.
+3. **Generating:** only the chosen images are read and sent to the image model, each with its label.
+
+Accessories labelled `only_on_request: true` are only used when the request asks for them (see Post me).
+
+### Adding images
+
+The `nopitools-assets` command resizes and compresses each image, saves it in the right place, and labels it:
+
+```bash
+uv run nopitools-assets icon question.png --name question        # Icon me reference
+uv run nopitools-assets accessory wink.png --name wink            # label drafted by Gemini
+uv run nopitools-assets accessory me.png --name pointing --on-request \
+  --description "Big illustration of the author. Top-right, about 20% of the width."
+uv run nopitools-assets reference example.png --name plain
+uv run nopitools-assets label accessory wink                     # redraft a label
+```
+
+It accepts PNG, JPEG, WEBP, and SVG on macOS. It refuses to replace an existing image unless you pass `--force`. Drafting a label uses `GEMINI_API_KEY` and `TEXT_MODEL` from `.env`; pass `--description` to write it yourself.
+
+With Claude Code, the `add-asset` skill (`.claude/skills/add-asset/`) does this for you: share the images or text templates and it works out where each goes.
+
+### Keeping them small
+
+Every image sent costs tokens. Per Gemini's docs, an image up to 384×384 costs the minimum, and bigger ones are split into 768×768 tiles. So the command keeps accessories and icon references at up to 384 px (256-colour PNG, transparency kept) and references at 768 px (WEBP).
+
+Every template is checked before any of your daily limit is used. A missing, broken or unlabelled one gets `500` naming the file.
 
 Generated images use the proportion in `IMAGE_ASPECT_RATIO` (default `1:1`).
 
@@ -146,7 +163,7 @@ curl -X POST http://localhost:8000/post-me \
   -d '{"post_id": "42"}'
 ```
 
-Add `"illustration": true` to include the big illustration. By default the infographic only has the small face next to the headline.
+Add `"use": ["pointing"]` to make sure an accessory is included. That's required for accessories labelled `only_on_request: true`; requested ones count towards `MAX_ACCESSORIES`.
 
 Reply:
 
@@ -158,7 +175,7 @@ Reply:
 }
 ```
 
-The image model receives the reference infographic, the one face the agent picked, the illustration if asked, and `template.md` word for word.
+The reply and the run's `meta.json` also say which reference and accessories the agent chose. The image model receives only those images, each with its label, plus `template.md` word for word.
 
 Setup:
 

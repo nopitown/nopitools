@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     # Requests
     max_variation_chars: int = Field(300, ge=1)
 
+    # Most accessories (faces, logos, illustrations...) sent with one infographic
+    max_accessories: int = Field(3, ge=0, le=10)
+
     # Proportion of generated images, e.g. "1:1" or "4:5"
     image_aspect_ratio: str = "1:1"
 

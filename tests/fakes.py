@@ -56,3 +56,21 @@ class FakeImageModel(BaseChatModel):
         else:
             content = "I can't make that image."
         return ChatResult(generations=[ChatGeneration(message=AIMessage(content=content))])
+
+
+class FakeLabelModel(BaseChatModel):
+    """Plays the text model that drafts a label from an image."""
+
+    reply: str = "Small winking face, playful."
+    fail: bool = False
+    received: list = []
+
+    @property
+    def _llm_type(self) -> str:
+        return "fake-label"
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs: Any) -> ChatResult:
+        if self.fail:
+            raise RuntimeError("quota exceeded")
+        self.received.append(messages)
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(content=self.reply))])

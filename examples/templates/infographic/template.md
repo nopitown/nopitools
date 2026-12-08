@@ -1,7 +1,7 @@
 # Infographic template (example)
 
 An example layout for a fictional blog. Replace the colours, fonts and rules with your own,
-and replace reference.png and the faces with your own images.
+and replace the images in references/ and accessories/ with your own.
 
 ## Canvas
 - Square, 1:1. Everything stays inside a margin of about 6% of the width.
@@ -19,11 +19,10 @@ and replace reference.png and the faces with your own images.
    tile, a bold title and one or two short lines.
 4. Footer, centred: "Read more at <link>" with the link in orange.
 
-## Drawings of the author
-- Small face: always, right after the headline, the same height as the headline text.
-  Use exactly the face provided.
-- Big illustration: only when provided. Top-right corner, about 20% of the image width,
-  never covering text.
+## Accessories
+- Use only the accessories provided, each exactly as its label says.
+- A small face goes right after the headline, the same height as the headline text.
+- Accessories never cover text.
 
 ## Content rules
 - Every word comes from the post. Never invent facts or numbers.
