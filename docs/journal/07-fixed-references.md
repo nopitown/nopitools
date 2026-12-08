@@ -30,6 +30,15 @@ Every image sent to Gemini costs tokens. Per Gemini's docs, an image up to 384×
 
 I haven't measured this against my real model yet. It's worth checking the token count in the first real responses.
 
+## Pixels vs bytes
+
+Tokens depend on an image's pixel size, not its file size. But file size still matters: every reference is uploaded with every image request. So, separately:
+
+- The cartoon faces and the illustration have flat colours and transparency, so a 256-colour PNG looks the same and went from about 100 KB to about 12 KB each.
+- The reference infographic has no transparency and lots of text, so WEBP at quality 90 kept the text sharp and went from 426 KB to 73 KB.
+
+All templates together went from about 1.3 MB to 224 KB.
+
 ## Proportion
 
 The template says always 1:1 (4:5 looked cut off on LinkedIn mobile). Gemini's image models take an aspect ratio, so it's now a setting, `IMAGE_ASPECT_RATIO`, defaulting to `1:1`.

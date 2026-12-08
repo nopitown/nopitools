@@ -67,12 +67,14 @@ templates/
 ├── linkedin.md             Post me: guide for the LinkedIn text
 └── infographic/            Post me: infographic template
     ├── template.md         text description of the layout and style
-    ├── reference.png       an example infographic to match (.jpg / .webp also work)
+    ├── reference.webp      an example infographic to match (.png / .jpg also work)
     ├── illustration.png    optional: big illustration, only sent when asked
     └── faces/              small cartoon faces; the agent picks one per infographic
 ```
 
 Keep reference images small, because every image sent costs tokens. Per Gemini's docs, an image up to 384×384 costs the minimum, and bigger ones are split into 768×768 tiles. So: faces and illustrations up to 384 px, and the infographic reference at 768×768.
+
+File size is a separate thing from tokens: tokens depend on pixels, but smaller files upload faster. Drawings with transparency compress well as 256-colour PNG; a reference without transparency is smallest as WEBP.
 
 Every template is checked before any of your daily limit is used. A missing or broken one gets `500` naming the file.
 
