@@ -67,3 +67,12 @@ def test_module_exposes_app_for_uvicorn(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)  # no .env here
     monkeypatch.setenv("CLIENT_SECRET", "s" * 32)
     assert isinstance(api.app, FastAPI)
+
+
+def test_app_creates_data_folders(settings):
+    import fakeredis
+    from nopitools.api import create_app
+
+    create_app(settings, redis=fakeredis.FakeAsyncRedis())
+    for name in ("input", "templates", "output"):
+        assert (settings.data_dir / name).is_dir()

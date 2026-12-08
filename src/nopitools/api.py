@@ -41,6 +41,9 @@ def create_app(
 ) -> FastAPI:
     settings = settings or Settings()
     _setup_logging()
+    # Visible from the start, so it's clear where templates go and outputs land.
+    for name in ("input", "templates", "output"):
+        (settings.data_dir / name).mkdir(parents=True, exist_ok=True)
     app = FastAPI(
         title="Nopitools",
         docs_url=None,
