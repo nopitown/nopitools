@@ -57,6 +57,18 @@ Outputs are reserved before generation starts and aren't refunded if it fails, s
 
 ## Templates
 
+### Start from the examples
+
+`examples/templates/` is a complete set for a fictional blogger, with placeholder images:
+
+```bash
+cp -r examples/templates templates
+```
+
+Then replace them with your own: your voice in `linkedin.md`, your brand in `infographic/template.md`, and your own artwork for the reference and faces. The placeholder images are drawn by `examples/make_example_images.py`.
+
+### What goes where
+
 Everything both tools use lives in `templates/` (ignored by git):
 
 ```
