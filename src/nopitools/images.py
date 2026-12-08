@@ -3,6 +3,8 @@
 import base64
 import io
 import logging
+from dataclasses import dataclass
+from pathlib import Path
 
 from langchain_core.messages import AIMessage, HumanMessage
 from PIL import Image
@@ -15,6 +17,38 @@ IMAGE_TYPES = {"PNG": ("image/png", ".png"), "JPEG": ("image/jpeg", ".jpg"), "WE
 
 class GenerationFailed(Exception):
     pass
+
+
+class TemplateError(Exception):
+    """A template or reference image is missing or broken: a setup problem."""
+
+
+@dataclass(frozen=True)
+class Reference:
+    """An image sent to the image model, with a note on how to use it."""
+
+    data: bytes
+    mime: str
+    note: str = ""
+
+
+def load_reference(path: Path, note: str = "") -> Reference:
+    try:
+        data = path.read_bytes()
+        mime, _ = image_type(data)
+    except (OSError, ValueError) as e:
+        raise TemplateError(f"{path.name} is missing or not a PNG, JPEG or WEBP image") from e
+    return Reference(data, mime, note)
+
+
+def image_files(folder: Path) -> list[Path]:
+    """Image files in `folder`, by name. Hidden files are skipped."""
+    if not folder.is_dir():
+        return []
+    return sorted(
+        p for p in folder.iterdir()
+        if p.is_file() and not p.name.startswith(".") and p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}
+    )
 
 
 def image_type(data: bytes) -> tuple[str, str]:
@@ -58,15 +92,17 @@ def to_png(data: bytes) -> bytes:
         raise GenerationFailed("Image model returned an unreadable image") from e
 
 
-async def generate_image(model, prompt: str, reference: bytes, mime: str) -> bytes:
-    """Ask the image model for one picture based on `reference`. Returns PNG bytes."""
-    data_url = f"data:{mime};base64,{base64.b64encode(reference).decode()}"
-    message = HumanMessage(
-        content=[
-            {"type": "text", "text": prompt},
-            {"type": "image_url", "image_url": {"url": data_url}},
-        ]
-    )
+async def generate_image(model, prompt: str, references: list[Reference]) -> bytes:
+    """Ask the image model for one picture, guided by `references`. Returns PNG bytes.
+
+    Each reference is preceded by its note, so the model knows what it's for."""
+    content: list[dict] = [{"type": "text", "text": prompt}]
+    for ref in references:
+        if ref.note:
+            content.append({"type": "text", "text": ref.note})
+        data_url = f"data:{ref.mime};base64,{base64.b64encode(ref.data).decode()}"
+        content.append({"type": "image_url", "image_url": {"url": data_url}})
+    message = HumanMessage(content=content)
     try:
         reply = await model.ainvoke([message])
     except Exception as e:

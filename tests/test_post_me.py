@@ -23,10 +23,13 @@ def redis():
 @pytest.fixture
 def templates(settings):
     d = settings.data_dir / "templates"
-    d.mkdir()
+    (d / "infographic" / "faces").mkdir(parents=True)
     (d / "linkedin.md").write_text("Hook\n\n3 bullets\n\nLink")
-    (d / "infographic.png").write_bytes(png_bytes("white"))
-    (d / "infographic.md").write_text("Two columns {left, right}, big title on top, brand colours navy and coral.")
+    (d / "infographic" / "template.md").write_text("Two columns {left, right}, brand colours navy and coral.")
+    (d / "infographic" / "reference.png").write_bytes(png_bytes("white"))
+    (d / "infographic" / "illustration.png").write_bytes(png_bytes("pink"))
+    (d / "infographic" / "faces" / "wink.png").write_bytes(png_bytes("red"))
+    (d / "infographic" / "faces" / "angry.png").write_bytes(png_bytes("black"))
     return d
 
 
@@ -42,7 +45,7 @@ HAPPY = [
     call("read_post", "1"),
     call("read_linkedin_template", "2"),
     call("save_draft", "3", text="Tiny icons, big impact."),
-    call("generate_infographic", "4", prompt="Infographic: three tips"),
+    call("generate_infographic", "4", prompt="Infographic: three tips", face="wink"),
     done(),
 ]
 
@@ -79,20 +82,10 @@ def test_missing_post_is_404(settings, redis, templates):
 
 
 def test_infographic_before_reading_post_is_refused(settings, redis, templates):
-    script = [call("generate_infographic", "1", prompt="made up"), call("save_draft", "2", text="x"), done()]
+    script = [call("generate_infographic", "1", prompt="made up", face="wink"), call("save_draft", "2", text="x"), done()]
     client, image_model = make_client(settings, redis, script)
     assert client.post("/post-me", json={"post_id": "42"}).status_code == 502
     assert image_model.calls == 0
-
-
-@pytest.mark.parametrize("name", ["linkedin.md", "infographic.png", "infographic.md"])
-def test_missing_template_uses_no_units(settings, redis, templates, name):
-    (templates / name).unlink()
-    client, _ = make_client(settings, redis, HAPPY)
-    r = client.post("/post-me", json={"post_id": "42"})
-    assert r.status_code == 500
-    assert name.split(".")[0] in r.json()["detail"]
-    assert used(redis) is None
 
 
 @pytest.mark.parametrize("post_id", ["", "   ", "x" * 101])
@@ -103,23 +96,16 @@ def test_bad_post_id_is_422(settings, redis, templates, post_id):
 
 
 def test_infographic_generated_once(settings, redis, templates):
-    script = HAPPY[:4] + [call("generate_infographic", "5", prompt="again"), done()]
+    script = HAPPY[:4] + [call("generate_infographic", "5", prompt="again", face="wink"), done()]
     client, image_model = make_client(settings, redis, script)
     assert client.post("/post-me", json={"post_id": "42"}).status_code == 200
     assert image_model.calls == 1
 
 
 def test_missing_draft_is_502(settings, redis, templates):
-    script = [call("read_post", "1"), call("generate_infographic", "2", prompt="p"), done()]
+    script = [call("read_post", "1"), call("generate_infographic", "2", prompt="p", face="wink"), done()]
     client, _ = make_client(settings, redis, script)
     assert client.post("/post-me", json={"post_id": "42"}).status_code == 502
-
-
-def test_infographic_uses_template_as_reference(settings, redis, templates):
-    client, image_model = make_client(settings, redis, HAPPY)
-    client.post("/post-me", json={"post_id": "42"})
-    sent = image_model.prompts[0][0].content
-    assert any(b.get("type") == "image_url" for b in sent)
 
 
 # --- fetch_post, against a fake Directus `items` tool ---
@@ -164,38 +150,95 @@ def test_missing_directus_config_uses_no_units(settings, redis, templates):
     assert used(redis) is None
 
 
-def test_jpeg_template_sent_with_its_real_type(settings, redis, templates):
-    import io
-    from PIL import Image
-
-    (templates / "infographic.png").unlink()
-    buf = io.BytesIO()
-    Image.new("RGB", (8, 8), "white").save(buf, "JPEG")
-    (templates / "infographic.jpg").write_bytes(buf.getvalue())
-    client, image_model = make_client(settings, redis, HAPPY)
-    assert client.post("/post-me", json={"post_id": "42"}).status_code == 200
-    sent = image_model.prompts[0][0].content
-    url = next(b["image_url"]["url"] for b in sent if b.get("type") == "image_url")
-    assert url.startswith("data:image/jpeg;base64,")
-
-
-def test_template_that_is_not_an_image_uses_no_units(settings, redis, templates):
-    (templates / "infographic.png").write_bytes(b"not an image")
-    client, _ = make_client(settings, redis, HAPPY)
-    assert client.post("/post-me", json={"post_id": "42"}).status_code == 500
-    assert used(redis) is None
-
-
-def test_template_description_reaches_the_image_model(settings, redis, templates):
-    client, image_model = make_client(settings, redis, HAPPY)
-    client.post("/post-me", json={"post_id": "42"})
-    text = " ".join(b["text"] for b in image_model.prompts[0][0].content if b.get("type") == "text")
-    assert "navy and coral" in text
-    assert "three tips" in text
-
-
 def test_directus_error_is_logged(caplog):
     tool, _ = items_tool(error=True)
     with caplog.at_level("WARNING", logger="nopitools"), pytest.raises(PostNotFound):
         asyncio.run(fetch_post([tool], "posts", "42"))
     assert "FORBIDDEN" in caplog.text
+
+
+def sent(image_model, call_index=0):
+    content = image_model.prompts[call_index][0].content
+    texts = " ".join(b["text"] for b in content if b.get("type") == "text")
+    images = [b["image_url"]["url"] for b in content if b.get("type") == "image_url"]
+    return texts, images
+
+
+def as_data_url(data: bytes, mime="image/png") -> str:
+    import base64
+
+    return f"data:{mime};base64," + base64.b64encode(data).decode()
+
+
+@pytest.mark.parametrize(
+    "path", ["linkedin.md", "infographic/template.md", "infographic/reference.png", "infographic/faces"]
+)
+def test_missing_template_uses_no_units(settings, redis, templates, path):
+    import shutil
+
+    target = templates / path
+    shutil.rmtree(target) if target.is_dir() else target.unlink()
+    client, _ = make_client(settings, redis, HAPPY)
+    r = client.post("/post-me", json={"post_id": "42"})
+    assert r.status_code == 500
+    assert path.split("/")[-1].split(".")[0] in r.json()["detail"]
+    assert used(redis) is None
+
+
+def test_broken_template_image_uses_no_units(settings, redis, templates):
+    (templates / "infographic" / "faces" / "wink.png").write_bytes(b"not an image")
+    client, _ = make_client(settings, redis, HAPPY)
+    assert client.post("/post-me", json={"post_id": "42"}).status_code == 500
+    assert used(redis) is None
+
+
+def test_sends_reference_and_only_the_chosen_face(settings, redis, templates):
+    client, image_model = make_client(settings, redis, HAPPY)
+    assert client.post("/post-me", json={"post_id": "42"}).status_code == 200
+    texts, images = sent(image_model)
+    assert images == [
+        as_data_url((templates / "infographic" / "reference.png").read_bytes()),
+        as_data_url((templates / "infographic" / "faces" / "wink.png").read_bytes()),
+    ]
+    assert "navy and coral" in texts and "three tips" in texts
+
+
+def test_illustration_sent_only_when_asked(settings, redis, templates):
+    client, image_model = make_client(settings, redis, HAPPY)
+    assert client.post("/post-me", json={"post_id": "42", "illustration": True}).status_code == 200
+    _, images = sent(image_model)
+    assert as_data_url((templates / "infographic" / "illustration.png").read_bytes()) in images
+
+
+def test_illustration_asked_but_missing_uses_no_units(settings, redis, templates):
+    (templates / "infographic" / "illustration.png").unlink()
+    client, _ = make_client(settings, redis, HAPPY)
+    r = client.post("/post-me", json={"post_id": "42", "illustration": True})
+    assert r.status_code == 500
+    assert "illustration" in r.json()["detail"]
+    assert used(redis) is None
+
+
+def test_unknown_face_is_refused_without_using_the_attempt(settings, redis, templates):
+    script = HAPPY[:3] + [
+        call("generate_infographic", "4", prompt="p", face="sleepy"),
+        call("generate_infographic", "5", prompt="p", face="angry"),
+        done(),
+    ]
+    client, image_model = make_client(settings, redis, script)
+    assert client.post("/post-me", json={"post_id": "42"}).status_code == 200
+    assert image_model.calls == 1
+
+
+def test_jpeg_reference_sent_with_its_real_type(settings, redis, templates):
+    import io
+    from PIL import Image
+
+    (templates / "infographic" / "reference.png").unlink()
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8), "white").save(buf, "JPEG")
+    (templates / "infographic" / "reference.jpg").write_bytes(buf.getvalue())
+    client, image_model = make_client(settings, redis, HAPPY)
+    assert client.post("/post-me", json={"post_id": "42"}).status_code == 200
+    _, images = sent(image_model)
+    assert images[0].startswith("data:image/jpeg;base64,")

@@ -57,7 +57,7 @@ def test_secret_checked_before_body_is_read(settings):
 
     c = TestClient(create_app(settings, redis=fakeredis.FakeAsyncRedis()))
     assert c.post("/post-me", content=b"{not json", headers={"Content-Type": "application/json"}).status_code == 403
-    assert c.post("/icon-me", files={"illustration": ("a.png", b"x" * (2 * 1024 * 1024))}).status_code == 403
+    assert c.post("/icon-me", content=b"x" * (2 * 1024 * 1024)).status_code == 403
 
 
 def test_module_exposes_app_for_uvicorn(monkeypatch, tmp_path):
@@ -74,5 +74,5 @@ def test_app_creates_data_folders(settings):
     from nopitools.api import create_app
 
     create_app(settings, redis=fakeredis.FakeAsyncRedis())
-    for name in ("input", "templates", "output"):
+    for name in ("templates", "output"):
         assert (settings.data_dir / name).is_dir()

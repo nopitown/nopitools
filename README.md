@@ -55,16 +55,38 @@ Days reset at midnight UTC. Over a limit gets `429`. If Redis is down, requests 
 
 Outputs are reserved before generation starts and aren't refunded if it fails, so a failing request can't be retried for free forever.
 
+## Templates
+
+Everything both tools use lives in `templates/` (ignored by git):
+
+```
+templates/
+├── icon-references/        Icon me: images of your character (all are sent every time)
+│   ├── eli-wink.png
+│   └── eli-question.png
+├── linkedin.md             Post me: guide for the LinkedIn text
+└── infographic/            Post me: infographic template
+    ├── template.md         text description of the layout and style
+    ├── reference.png       an example infographic to match (.jpg / .webp also work)
+    ├── illustration.png    optional: big illustration, only sent when asked
+    └── faces/              small cartoon faces; the agent picks one per infographic
+```
+
+Keep reference images small, because every image sent costs tokens. Per Gemini's docs, an image up to 384×384 costs the minimum, and bigger ones are split into 768×768 tiles. So: faces and illustrations up to 384 px, and the infographic reference at 768×768.
+
+Every template is checked before any of your daily limit is used. A missing or broken one gets `500` naming the file.
+
+Generated images use the proportion in `IMAGE_ASPECT_RATIO` (default `1:1`).
+
 ## Icon me
 
-Send one illustration and describe each variation you want. Each variation becomes one icon and uses 1 unit of your daily limit.
+Describe each variation you want. Your images in `templates/icon-references/` are always sent as the reference, so there's nothing to upload. Each variation becomes one icon and uses 1 unit of your daily limit.
 
 ```bash
 curl -X POST http://localhost:8000/icon-me \
   -H "X-Client-Secret: $CLIENT_SECRET" \
-  -F "illustration=@my-illustration.png" \
-  -F "variations=waving" \
-  -F "variations=holding a laptop"
+  -H "Content-Type: application/json" \
+  -d '{"variations": ["waving", "holding a laptop"]}'
 ```
 
 Reply:
@@ -73,7 +95,6 @@ Reply:
 {"files": ["output/icon-me/<run-id>/icon-1.png", "output/icon-me/<run-id>/icon-2.png"]}
 ```
 
-- The illustration must be PNG, JPEG or WEBP, up to `MAX_UPLOAD_MB`. It's kept in `input/`.
 - Each variation can be up to `MAX_VARIATION_CHARS` characters (300 by default).
 - The most variations per request is `min(AGENT_TOOL_CALL_LIMIT, AGENT_MODEL_CALL_LIMIT - 1)`: 9 with the defaults.
 - If any icon can't be generated (for example the model refuses), you get `502` and the units are still used.
@@ -83,7 +104,7 @@ Reply:
 Reads one post from your Directus through its MCP server and makes:
 
 - a LinkedIn draft, following `templates/linkedin.md`
-- an infographic summarising the post, following your infographic template
+- an infographic summarising the post, following `templates/infographic/`
 
 It uses 2 units of your daily limit.
 
@@ -93,6 +114,8 @@ curl -X POST http://localhost:8000/post-me \
   -H "Content-Type: application/json" \
   -d '{"post_id": "42"}'
 ```
+
+Add `"illustration": true` to include the big illustration. By default the infographic only has the small face next to the headline.
 
 Reply:
 
@@ -104,19 +127,12 @@ Reply:
 }
 ```
 
+The image model receives the reference infographic, the one face the agent picked, the illustration if asked, and `template.md` word for word.
+
 Setup:
 
 1. In Directus, create a user whose role can only **read** your posts collection, and generate a token for it. Directus's MCP tools can also create, update and delete, so this read-only user is what keeps your content safe.
 2. Set `DIRECTUS_MCP_URL` (for example `http://localhost:8055/mcp`), `DIRECTUS_TOKEN` and `DIRECTUS_POSTS_COLLECTION` in `.env`.
-3. Put your templates in `templates/`:
-
-   | File | What it is |
-   |---|---|
-   | `linkedin.md` | The structure the LinkedIn draft follows |
-   | `infographic.png` (or `.jpg` / `.webp`) | The infographic's layout and style, as an image |
-   | `infographic.md` | A text description of that template: its sections, colours, how much text each part holds |
-
-   The description goes both to the agent (so it writes content that fits) and, word for word, to the image model.
 
 Responses: `404` if the post doesn't exist (or the token can't read it), `500` if a template is missing (no units used), `502` if Directus can't be reached or the draft or infographic wasn't produced.
 
@@ -146,7 +162,7 @@ Warnings print to the terminal running the server, prefixed `nopitools`. They sh
 
 ## Private folders
 
-`input/`, `templates/` and `output/` are ignored by git. Your reference images, templates and generated files stay on your machine.
+`templates/` and `output/` are ignored by git, and the app creates them when it starts. Your templates, reference images and generated files stay on your machine.
 
 ## Tests
 

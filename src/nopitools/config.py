@@ -25,16 +25,18 @@ class Settings(BaseSettings):
     agent_model_call_limit: int = Field(10, ge=5)
     agent_tool_call_limit: int = Field(10, ge=4)
 
-    # Uploads
-    max_upload_mb: int = Field(10, ge=1)
+    # Requests
     max_variation_chars: int = Field(300, ge=1)
+
+    # Proportion of generated images, e.g. "1:1" or "4:5"
+    image_aspect_ratio: str = "1:1"
 
     # Directus MCP
     directus_mcp_url: str = ""
     directus_token: str = ""
     directus_posts_collection: str = "posts"
 
-    # Root folder holding input/, templates/ and output/
+    # Root folder holding templates/ and output/
     data_dir: Path = Path(".")
 
     @property

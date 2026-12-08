@@ -16,8 +16,11 @@ def client_for(settings, script, **kw):
 
 
 def make_icon(settings, variation):
+    refs = settings.data_dir / "templates" / "icon-references"
+    refs.mkdir(parents=True, exist_ok=True)
+    (refs / "face.png").write_bytes(png_bytes())
     c = client_for(settings, [call("generate_icon", variation_index=0, prompt="p"), done()])
-    r = c.post("/icon-me", files={"illustration": ("a.png", png_bytes(), "image/png")}, data={"variations": [variation]})
+    r = c.post("/icon-me", json={"variations": [variation]})
     assert r.status_code == 200
     return r.json()
 
@@ -32,8 +35,13 @@ def test_lists_icon_runs_newest_first(settings):
 
 
 def test_failed_runs_are_not_listed(settings):
+    make_icon(settings, "warm-up")
     c = client_for(settings, [done("no")])
-    c.post("/icon-me", files={"illustration": ("a.png", png_bytes(), "image/png")}, data={"variations": ["x"]})
+    assert c.post("/icon-me", json={"variations": ["x"]}).status_code == 502
+    assert len(client_for(settings, []).get("/icon-me").json()["runs"]) == 1
+
+
+def test_failed_runs_are_not_listed_when_empty(settings):
     assert client_for(settings, []).get("/icon-me").json() == {"runs": []}
 
 

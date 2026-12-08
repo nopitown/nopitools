@@ -1,4 +1,4 @@
-"""Icon me: variations of one illustration, to use as small icons."""
+"""Icon me: new icons of the author's character, in the style of fixed reference images."""
 
 from pathlib import Path
 
@@ -6,13 +6,16 @@ from langchain_core.tools import tool
 
 from .agent import run_agent
 from .config import Settings
-from .images import GenerationFailed, generate_image
+from .images import GenerationFailed, Reference, TemplateError, generate_image, image_files, load_reference
 
-SYSTEM_PROMPT = """You create small website icons from a reference illustration.
+REFERENCES_DIR = "icon-references"
 
-You get a numbered list of variations. For each one, call `generate_icon` exactly once
-with its index and an image prompt. Each prompt should:
-- keep the same character, colours and drawing style as the reference illustration
+SYSTEM_PROMPT = """You create small website icons of one cartoon character.
+
+The image model always receives reference images of the character, so you never need
+to describe its face in detail. You get a numbered list of variations. For each one,
+call `generate_icon` exactly once with its index and an image prompt. Each prompt should:
+- ask for the same character, colours and drawing style as the reference images
 - show the requested variation clearly
 - use a simple composition that still reads at small sizes, on a plain background
 
@@ -23,8 +26,7 @@ Never call `generate_icon` twice for the same index. When every variation is don
 async def run_icon_me(
     text_model,
     image_model,
-    reference: bytes,
-    mime: str,
+    references: list[Reference],
     variations: list[str],
     out_dir: Path,
     settings: Settings,
@@ -44,7 +46,7 @@ async def run_icon_me(
             return f"Refused: variation {variation_index} was already attempted."
         attempted.add(variation_index)
         try:
-            png = await generate_image(image_model, prompt, reference, mime)
+            png = await generate_image(image_model, prompt, references)
         except GenerationFailed as e:
             return f"Failed: {e}"
         paths[variation_index].write_bytes(png)
@@ -57,3 +59,12 @@ async def run_icon_me(
     if missing:
         raise GenerationFailed(f"Not generated: {', '.join(missing)}")
     return paths
+
+
+def load_icon_references(templates_dir: Path) -> list[Reference]:
+    """Every image in templates/icon-references/. Raises TemplateError if there are none."""
+    paths = image_files(templates_dir / REFERENCES_DIR)
+    if not paths:
+        raise TemplateError(f"No images in templates/{REFERENCES_DIR}/")
+    note = "Reference image of the character (style and look to match):"
+    return [load_reference(p, note) for p in paths]

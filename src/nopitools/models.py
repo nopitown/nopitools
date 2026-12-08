@@ -15,4 +15,5 @@ def image_model(settings: Settings) -> ChatGoogleGenerativeAI:
         model=settings.image_model,
         google_api_key=settings.gemini_api_key,
         response_modalities=[Modality.TEXT, Modality.IMAGE],
+        image_config={"aspect_ratio": settings.image_aspect_ratio},
     )
