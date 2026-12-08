@@ -1,5 +1,7 @@
 """Builds and runs a LangChain agent with hard caps on how much it can do."""
 
+import logging
+
 from langchain.agents import create_agent
 from langchain.agents.middleware import ModelCallLimitMiddleware, ToolCallLimitMiddleware
 from langchain.agents.middleware.model_call_limit import ModelCallLimitExceededError
@@ -9,6 +11,8 @@ from langgraph.errors import GraphRecursionError
 
 from .config import Settings
 from .images import GenerationFailed
+
+log = logging.getLogger("nopitools")
 
 
 async def run_agent(model, tools: list, system_prompt: str, task: str, settings: Settings) -> None:
@@ -29,4 +33,5 @@ async def run_agent(model, tools: list, system_prompt: str, task: str, settings:
     try:
         await agent.ainvoke({"messages": [HumanMessage(task)]}, {"recursion_limit": steps})
     except (ModelCallLimitExceededError, ToolCallLimitExceededError, GraphRecursionError) as e:
+        log.warning("Agent stopped at its cap: %s", e)
         raise GenerationFailed("Agent hit its call limit") from e

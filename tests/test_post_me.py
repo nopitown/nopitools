@@ -26,6 +26,7 @@ def templates(settings):
     d.mkdir()
     (d / "linkedin.md").write_text("Hook\n\n3 bullets\n\nLink")
     (d / "infographic.png").write_bytes(png_bytes("white"))
+    (d / "infographic.md").write_text("Two columns {left, right}, big title on top, brand colours navy and coral.")
     return d
 
 
@@ -84,13 +85,13 @@ def test_infographic_before_reading_post_is_refused(settings, redis, templates):
     assert image_model.calls == 0
 
 
-@pytest.mark.parametrize("name", ["linkedin.md", "infographic.png"])
+@pytest.mark.parametrize("name", ["linkedin.md", "infographic.png", "infographic.md"])
 def test_missing_template_uses_no_units(settings, redis, templates, name):
     (templates / name).unlink()
     client, _ = make_client(settings, redis, HAPPY)
     r = client.post("/post-me", json={"post_id": "42"})
     assert r.status_code == 500
-    assert name in r.json()["detail"]
+    assert name.split(".")[0] in r.json()["detail"]
     assert used(redis) is None
 
 
@@ -161,3 +162,40 @@ def test_missing_directus_config_uses_no_units(settings, redis, templates):
     assert r.status_code == 500
     assert "DIRECTUS_MCP_URL" in r.json()["detail"]
     assert used(redis) is None
+
+
+def test_jpeg_template_sent_with_its_real_type(settings, redis, templates):
+    import io
+    from PIL import Image
+
+    (templates / "infographic.png").unlink()
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8), "white").save(buf, "JPEG")
+    (templates / "infographic.jpg").write_bytes(buf.getvalue())
+    client, image_model = make_client(settings, redis, HAPPY)
+    assert client.post("/post-me", json={"post_id": "42"}).status_code == 200
+    sent = image_model.prompts[0][0].content
+    url = next(b["image_url"]["url"] for b in sent if b.get("type") == "image_url")
+    assert url.startswith("data:image/jpeg;base64,")
+
+
+def test_template_that_is_not_an_image_uses_no_units(settings, redis, templates):
+    (templates / "infographic.png").write_bytes(b"not an image")
+    client, _ = make_client(settings, redis, HAPPY)
+    assert client.post("/post-me", json={"post_id": "42"}).status_code == 500
+    assert used(redis) is None
+
+
+def test_template_description_reaches_the_image_model(settings, redis, templates):
+    client, image_model = make_client(settings, redis, HAPPY)
+    client.post("/post-me", json={"post_id": "42"})
+    text = " ".join(b["text"] for b in image_model.prompts[0][0].content if b.get("type") == "text")
+    assert "navy and coral" in text
+    assert "three tips" in text
+
+
+def test_directus_error_is_logged(caplog):
+    tool, _ = items_tool(error=True)
+    with caplog.at_level("WARNING", logger="nopitools"), pytest.raises(PostNotFound):
+        asyncio.run(fetch_post([tool], "posts", "42"))
+    assert "FORBIDDEN" in caplog.text

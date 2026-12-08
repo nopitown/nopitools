@@ -74,6 +74,7 @@ Reply:
 ```
 
 - The illustration must be PNG, JPEG or WEBP, up to `MAX_UPLOAD_MB`. It's kept in `input/`.
+- Each variation can be up to `MAX_VARIATION_CHARS` characters (300 by default).
 - The most variations per request is `min(AGENT_TOOL_CALL_LIMIT, AGENT_MODEL_CALL_LIMIT - 1)`: 9 with the defaults.
 - If any icon can't be generated (for example the model refuses), you get `502` and the units are still used.
 
@@ -82,7 +83,7 @@ Reply:
 Reads one post from your Directus through its MCP server and makes:
 
 - a LinkedIn draft, following `templates/linkedin.md`
-- an infographic summarising the post, using `templates/infographic.png` as the layout reference
+- an infographic summarising the post, following your infographic template
 
 It uses 2 units of your daily limit.
 
@@ -107,11 +108,23 @@ Setup:
 
 1. In Directus, create a user whose role can only **read** your posts collection, and generate a token for it. Directus's MCP tools can also create, update and delete, so this read-only user is what keeps your content safe.
 2. Set `DIRECTUS_MCP_URL` (for example `http://localhost:8055/mcp`), `DIRECTUS_TOKEN` and `DIRECTUS_POSTS_COLLECTION` in `.env`.
-3. Put your two templates in `templates/`.
+3. Put your templates in `templates/`:
+
+   | File | What it is |
+   |---|---|
+   | `linkedin.md` | The structure the LinkedIn draft follows |
+   | `infographic.png` (or `.jpg` / `.webp`) | The infographic's layout and style, as an image |
+   | `infographic.md` | A text description of that template: its sections, colours, how much text each part holds |
+
+   The description goes both to the agent (so it writes content that fits) and, word for word, to the image model.
 
 Responses: `404` if the post doesn't exist (or the token can't read it), `500` if a template is missing (no units used), `502` if Directus can't be reached or the draft or infographic wasn't produced.
 
 Always proofread the infographic: image models can misspell words.
+
+## Logs
+
+Warnings print to the terminal running the server, prefixed `nopitools`. They show the real cause behind a vague response, for example the exact Directus error behind a `404`, or the text an image model sent instead of an image. Logs never include post content.
 
 ## Private folders
 

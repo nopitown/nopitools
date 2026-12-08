@@ -27,6 +27,7 @@ class Settings(BaseSettings):
 
     # Uploads
     max_upload_mb: int = Field(10, ge=1)
+    max_variation_chars: int = Field(300, ge=1)
 
     # Directus MCP
     directus_mcp_url: str = ""

@@ -128,3 +128,18 @@ def test_missing_gemini_config_uses_no_units(settings, redis):
     assert r.status_code == 500
     assert "Gemini" in r.json()["detail"]
     assert used(redis) is None
+
+
+def test_rejects_too_long_variation(settings, redis):
+    client, _ = make_client(settings, redis, [])
+    assert post(client, ["x" * (settings.max_variation_chars + 1)]).status_code == 422
+    assert used(redis) is None
+
+
+def test_image_model_failure_is_logged(settings, redis, caplog):
+    client, _ = make_client(
+        settings, redis, [call("generate_icon", variation_index=0, prompt="p"), done()], FakeImageModel(returns="text")
+    )
+    with caplog.at_level("WARNING", logger="nopitools"):
+        assert post(client, ["waving"]).status_code == 502
+    assert "without an image" in caplog.text

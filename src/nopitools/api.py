@@ -1,25 +1,34 @@
 """HTTP routes."""
 
-import io
+import logging
 import uuid
 from typing import Annotated
 
 import redis.asyncio as aioredis
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
-from PIL import Image
 from pydantic import BaseModel, StringConstraints
 
 from . import directus, models
 from .config import Settings
 from .directus import PostNotFound
 from .icon_me import run_icon_me
-from .post_me import INFOGRAPHIC_TEMPLATE, LINKEDIN_TEMPLATE, run_post_me
-from .images import GenerationFailed
+from .images import GenerationFailed, image_type
+from .post_me import INFOGRAPHIC_DESCRIPTION, LINKEDIN_TEMPLATE, infographic_image, run_post_me
 from .quota import QuotaExceeded, QuotaUnavailable, reserve
 from .security import ClientSecretMiddleware, client_ip
 
-ALLOWED_IMAGES = {"PNG": ("image/png", ".png"), "JPEG": ("image/jpeg", ".jpg"), "WEBP": ("image/webp", ".webp")}
+
+
+def _setup_logging() -> None:
+    """Print the app's warnings (failed model calls, Directus errors) to the
+    terminal, so problems that look alike to the caller can be told apart."""
+    log = logging.getLogger("nopitools")
+    if not log.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+        log.addHandler(handler)
+        log.setLevel(logging.INFO)
 
 
 class PostMeRequest(BaseModel):
@@ -30,6 +39,7 @@ def create_app(
     settings: Settings | None = None, redis=None, text_model=None, image_model=None, post_loader=None
 ) -> FastAPI:
     settings = settings or Settings()
+    _setup_logging()
     app = FastAPI(
         title="Nopitools",
         docs_url=None,
@@ -95,6 +105,8 @@ def create_app(
             raise HTTPException(422, "Every variation needs a description")
         if len(variations) > settings.max_variations:
             raise HTTPException(422, f"At most {settings.max_variations} variations per request")
+        if any(len(v) > settings.max_variation_chars for v in variations):
+            raise HTTPException(422, f"Each variation can have at most {settings.max_variation_chars} characters")
 
         limit = settings.max_upload_mb * 1024 * 1024
         data = await illustration.read(limit + 1)
@@ -119,9 +131,16 @@ def create_app(
     async def post_me(request: Request, body: PostMeRequest) -> dict:
         # 1. Templates must exist before spending any allowance.
         templates_dir = settings.data_dir / "templates"
-        for name in (LINKEDIN_TEMPLATE, INFOGRAPHIC_TEMPLATE):
+        for name in (LINKEDIN_TEMPLATE, INFOGRAPHIC_DESCRIPTION):
             if not (templates_dir / name).is_file():
                 raise HTTPException(500, f"Missing template: templates/{name}")
+        image_path = infographic_image(templates_dir)
+        if image_path is None:
+            raise HTTPException(500, "Missing template: templates/infographic.png (or .jpg / .webp)")
+        try:
+            image_type(image_path.read_bytes())
+        except ValueError:
+            raise HTTPException(500, f"templates/{image_path.name} must be a PNG, JPEG or WEBP image") from None
         text_model, image_model = gemini()
         load_post = post_loader_or_fail()
 
@@ -145,11 +164,6 @@ def create_app(
 def _check_image(data: bytes) -> tuple[str, str]:
     """Returns (mime type, file extension), or raises 422 if it isn't a PNG, JPEG or WEBP."""
     try:
-        with Image.open(io.BytesIO(data)) as img:
-            fmt = img.format
-            img.verify()
-    except Exception:
+        return image_type(data)
+    except ValueError:
         raise HTTPException(422, "Illustration must be a PNG, JPEG or WEBP image") from None
-    if fmt not in ALLOWED_IMAGES:
-        raise HTTPException(422, "Illustration must be a PNG, JPEG or WEBP image")
-    return ALLOWED_IMAGES[fmt]
