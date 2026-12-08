@@ -167,3 +167,13 @@ def _check_image(data: bytes) -> tuple[str, str]:
         return image_type(data)
     except ValueError:
         raise HTTPException(422, "Illustration must be a PNG, JPEG or WEBP image") from None
+
+
+def __getattr__(name: str):
+    """Lets `uvicorn nopitools.api:app` work. The app is built on first access
+    (reading `.env` then), so importing this module never needs settings."""
+    if name == "app":
+        global app
+        app = create_app()
+        return app
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

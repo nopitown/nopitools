@@ -27,7 +27,7 @@ docker compose up -d
 Then start the API:
 
 ```bash
-uv run uvicorn nopitools.api:create_app --factory --no-proxy-headers
+uv run uvicorn nopitools.api:app --no-proxy-headers
 ```
 
 `--no-proxy-headers` stops Uvicorn from trusting `X-Forwarded-For` on its own. The app decides that itself, using `TRUSTED_PROXIES`.

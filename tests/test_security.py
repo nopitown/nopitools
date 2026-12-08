@@ -58,3 +58,12 @@ def test_secret_checked_before_body_is_read(settings):
     c = TestClient(create_app(settings, redis=fakeredis.FakeAsyncRedis()))
     assert c.post("/post-me", content=b"{not json", headers={"Content-Type": "application/json"}).status_code == 403
     assert c.post("/icon-me", files={"illustration": ("a.png", b"x" * (2 * 1024 * 1024))}).status_code == 403
+
+
+def test_module_exposes_app_for_uvicorn(monkeypatch, tmp_path):
+    import nopitools.api as api
+    from fastapi import FastAPI
+
+    monkeypatch.chdir(tmp_path)  # no .env here
+    monkeypatch.setenv("CLIENT_SECRET", "s" * 32)
+    assert isinstance(api.app, FastAPI)
