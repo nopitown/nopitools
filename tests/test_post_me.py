@@ -25,7 +25,7 @@ def templates(settings):
     d = settings.data_dir / "templates"
     (d / "infographic" / "faces").mkdir(parents=True)
     (d / "linkedin.md").write_text("Hook\n\n3 bullets\n\nLink")
-    (d / "infographic" / "template.md").write_text("Two columns {left, right}, brand colours navy and coral.")
+    (d / "infographic" / "template.md").write_text("Two columns {left, right}, brand colours teal and orange.")
     (d / "infographic" / "reference.png").write_bytes(png_bytes("white"))
     (d / "infographic" / "illustration.png").write_bytes(png_bytes("pink"))
     (d / "infographic" / "faces" / "wink.png").write_bytes(png_bytes("red"))
@@ -200,7 +200,7 @@ def test_sends_reference_and_only_the_chosen_face(settings, redis, templates):
         as_data_url((templates / "infographic" / "reference.png").read_bytes()),
         as_data_url((templates / "infographic" / "faces" / "wink.png").read_bytes()),
     ]
-    assert "navy and coral" in texts and "three tips" in texts
+    assert "teal and orange" in texts and "three tips" in texts
 
 
 def test_illustration_sent_only_when_asked(settings, redis, templates):

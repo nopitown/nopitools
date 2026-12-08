@@ -9,13 +9,13 @@ Up to now Icon me needed an illustration uploaded with every request, and Post m
 
 ## The agent picks the face
 
-There are six faces (waving, wink, laughing, smiling, surprised, angry). Sending all six with every infographic would cost tokens for nothing, so the `generate_infographic` tool takes a `face` argument. The agent reads the post, picks the expression that fits the headline, and only that face is sent to the image model.
+There are several faces with different expressions. Sending all of them with every infographic would cost tokens for nothing, so the `generate_infographic` tool takes a `face` argument. The agent reads the post, picks the expression that fits the headline, and only that face is sent to the image model.
 
 If the agent names a face that doesn't exist, the tool refuses *without* using up its one attempt, so the agent can correct itself. That's a small design choice I liked: a mistake that costs nothing should be cheap to fix.
 
 ## The big illustration is a request option, not the agent's call
 
-My template says: big illustration only when I ask for it. So it's `"illustration": true` in the request, not something the agent decides. When the rule is "only when the human says so", the human should be the one switching it on.
+The big illustration should only appear when I ask for it. So it's `"illustration": true` in the request, not something the agent decides. When the rule is "only when the human says so", the human should be the one switching it on.
 
 ## Labelling the images
 
@@ -41,7 +41,7 @@ All templates together went from about 1.3 MB to 224 KB.
 
 ## Proportion
 
-The template says always 1:1 (4:5 looked cut off on LinkedIn mobile). Gemini's image models take an aspect ratio, so it's now a setting, `IMAGE_ASPECT_RATIO`, defaulting to `1:1`.
+I wanted a fixed proportion for every image. Gemini's image models take an aspect ratio, so it's now a setting, `IMAGE_ASPECT_RATIO`, defaulting to `1:1`.
 
 ## Templates written for something else
 
