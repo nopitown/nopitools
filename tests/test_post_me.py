@@ -242,3 +242,17 @@ def test_jpeg_reference_sent_with_its_real_type(settings, redis, templates):
     assert client.post("/post-me", json={"post_id": "42"}).status_code == 200
     _, images = sent(image_model)
     assert images[0].startswith("data:image/jpeg;base64,")
+
+
+def test_without_illustration_the_model_is_told_to_leave_it_out(settings, redis, templates):
+    client, image_model = make_client(settings, redis, HAPPY)
+    client.post("/post-me", json={"post_id": "42"})
+    texts, _ = sent(image_model)
+    assert "Do not include the large illustration" in texts
+
+
+def test_with_illustration_the_model_is_not_told_to_leave_it_out(settings, redis, templates):
+    client, image_model = make_client(settings, redis, HAPPY)
+    client.post("/post-me", json={"post_id": "42", "illustration": True})
+    texts, _ = sent(image_model)
+    assert "Do not include the large illustration" not in texts

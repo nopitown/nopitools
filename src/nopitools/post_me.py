@@ -145,6 +145,12 @@ async def run_post_me(
             "Create an infographic following the layout and style reference image below.\n\n"
             f"Template description:\n{description}\n\nContent:\n{prompt}"
         )
+        if infographic.illustration is None:
+            # The reference may show the big illustration; it was not asked for.
+            full_prompt += (
+                "\n\nDo not include the large illustration of the author that appears in the "
+                "reference. The only drawing of the author is the small face after the headline."
+            )
         # Only the chosen face is sent, not all of them: fewer images, fewer tokens.
         references = [infographic.reference, infographic.faces[face]]
         if infographic.illustration is not None:
