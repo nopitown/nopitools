@@ -62,8 +62,8 @@ Everything both tools use lives in `templates/` (ignored by git):
 ```
 templates/
 ├── icon-references/        Icon me: images of your character (all are sent every time)
-│   ├── eli-wink.png
-│   └── eli-question.png
+│   ├── face-1.png
+│   └── face-2.png
 ├── linkedin.md             Post me: guide for the LinkedIn text
 └── infographic/            Post me: infographic template
     ├── template.md         text description of the layout and style
