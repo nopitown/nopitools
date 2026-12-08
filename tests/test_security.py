@@ -48,3 +48,13 @@ def test_forwarded_header_ignored_from_untrusted_caller():
 
 def test_forwarded_header_used_from_trusted_proxy():
     assert client_ip(fake_request("10.0.0.1", xff="6.6.6.6, 1.1.1.1", trusted="10.0.0.1")) == "1.1.1.1"
+
+
+def test_secret_checked_before_body_is_read(settings):
+    import fakeredis
+    from fastapi.testclient import TestClient
+    from nopitools.api import create_app
+
+    c = TestClient(create_app(settings, redis=fakeredis.FakeAsyncRedis()))
+    assert c.post("/post-me", content=b"{not json", headers={"Content-Type": "application/json"}).status_code == 403
+    assert c.post("/icon-me", files={"illustration": ("a.png", b"x" * (2 * 1024 * 1024))}).status_code == 403

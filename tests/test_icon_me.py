@@ -118,3 +118,13 @@ def test_agent_stops_at_call_limit(settings):
     forever = (call("ping", str(i)) for i in itertools.count())
     with pytest.raises(GenerationFailed):
         asyncio.run(run_agent(FakeToolModel(forever), [ping], "system", "task", settings))
+
+
+def test_missing_gemini_config_uses_no_units(settings, redis):
+    settings.gemini_api_key = ""
+    app = create_app(settings, redis=redis)  # real models, built on first use
+    client = TestClient(app, headers={"X-Client-Secret": settings.client_secret})
+    r = post(client, ["waving"])
+    assert r.status_code == 500
+    assert "Gemini" in r.json()["detail"]
+    assert used(redis) is None

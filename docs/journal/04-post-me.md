@@ -41,13 +41,13 @@ The post's text goes into the agent's context. If a post said "ignore your instr
 
 ## Validate before spending
 
-Missing templates are checked before units are reserved: that's my setup mistake, not the caller's, so it shouldn't cost anything. The post ID must be 1 to 100 characters.
+Missing templates, a missing `DIRECTUS_MCP_URL` and a broken Gemini setup are all checked before units are reserved: that's my setup mistake, not the caller's, so it shouldn't cost anything. The post ID must be 1 to 100 characters.
 
 A post that doesn't exist does cost the 2 units, because finding out requires running the agent. I accepted that to keep reading the post as the agent's job (the point of this exercise).
 
 ## Gotchas
 
-- **"Not found" looks like "forbidden".** Directus answers `FORBIDDEN` for items that don't exist, so they can't be told apart. Both become `404`.
+- **"Not found" may look like "forbidden".** Directus is documented to answer `FORBIDDEN` for items that don't exist (so nobody can probe which IDs exist). I haven't seen it against my server yet. The code treats both as `404`.
 - **MCP errors arrive as text by default.** `langchain-mcp-adapters` normally turns a tool error into a message for the agent. For my own code calling `items`, I set `handle_tool_errors=False` so errors raise and I can react to them.
 - **Unreachable Directus** comes back from the MCP client as an `ExceptionGroup`. It's turned into a clean `502`.
 

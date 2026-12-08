@@ -5,7 +5,7 @@ import uuid
 from typing import Annotated
 
 import redis.asyncio as aioredis
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 from PIL import Image
 from pydantic import BaseModel, StringConstraints
@@ -17,7 +17,7 @@ from .icon_me import run_icon_me
 from .post_me import INFOGRAPHIC_TEMPLATE, LINKEDIN_TEMPLATE, run_post_me
 from .images import GenerationFailed
 from .quota import QuotaExceeded, QuotaUnavailable, reserve
-from .security import client_ip, require_client
+from .security import ClientSecretMiddleware, client_ip
 
 ALLOWED_IMAGES = {"PNG": ("image/png", ".png"), "JPEG": ("image/jpeg", ".jpg"), "WEBP": ("image/webp", ".webp")}
 
@@ -35,24 +35,33 @@ def create_app(
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
-        dependencies=[Depends(require_client)],
     )
+    # Checked first, before the body is read or any limit is touched.
+    app.add_middleware(ClientSecretMiddleware, secret=settings.client_secret)
     app.state.settings = settings
     app.state.redis = redis or aioredis.from_url(settings.redis_url)
     # Real Gemini models are built on first use, so the app starts without a key.
     app.state.text_model = text_model
     app.state.image_model = image_model
-    app.state.post_loader = post_loader or (lambda post_id: directus.load_post(settings, post_id))
+    app.state.post_loader = post_loader
 
-    def text():
-        if app.state.text_model is None:
-            app.state.text_model = models.text_model(settings)
-        return app.state.text_model
+    # Setup problems are found before reserving, so they never cost units.
+    def gemini():
+        try:
+            if app.state.text_model is None:
+                app.state.text_model = models.text_model(settings)
+            if app.state.image_model is None:
+                app.state.image_model = models.image_model(settings)
+        except Exception:
+            raise HTTPException(500, "Gemini is not configured: check GEMINI_API_KEY, TEXT_MODEL and IMAGE_MODEL") from None
+        return app.state.text_model, app.state.image_model
 
-    def image():
-        if app.state.image_model is None:
-            app.state.image_model = models.image_model(settings)
-        return app.state.image_model
+    def post_loader_or_fail():
+        if app.state.post_loader is not None:
+            return app.state.post_loader
+        if not settings.directus_mcp_url:
+            raise HTTPException(500, "Directus is not configured: set DIRECTUS_MCP_URL")
+        return lambda post_id: directus.load_post(settings, post_id)
 
     @app.exception_handler(QuotaExceeded)
     async def quota_exceeded(_: Request, e: QuotaExceeded):
@@ -92,6 +101,7 @@ def create_app(
         if len(data) > limit:
             raise HTTPException(413, f"Illustration is larger than {settings.max_upload_mb} MB")
         mime, ext = _check_image(data)
+        text_model, image_model = gemini()
 
         # 2. Reserve one unit per icon.
         await reserve(app.state.redis, settings, client_ip(request), len(variations))
@@ -102,7 +112,7 @@ def create_app(
         input_dir.mkdir(parents=True, exist_ok=True)
         (input_dir / f"{run_id}{ext}").write_bytes(data)
         out_dir = settings.data_dir / "output" / "icon-me" / run_id
-        paths = await run_icon_me(text(), image(), data, mime, variations, out_dir, settings)
+        paths = await run_icon_me(text_model, image_model, data, mime, variations, out_dir, settings)
         return {"files": [str(p.relative_to(settings.data_dir)) for p in paths]}
 
     @app.post("/post-me")
@@ -112,6 +122,8 @@ def create_app(
         for name in (LINKEDIN_TEMPLATE, INFOGRAPHIC_TEMPLATE):
             if not (templates_dir / name).is_file():
                 raise HTTPException(500, f"Missing template: templates/{name}")
+        text_model, image_model = gemini()
+        load_post = post_loader_or_fail()
 
         # 2. Reserve two units: the draft and the infographic.
         await reserve(app.state.redis, settings, client_ip(request), 2)
@@ -119,7 +131,7 @@ def create_app(
         # 3. Generate.
         out_dir = settings.data_dir / "output" / "post-me" / uuid.uuid4().hex[:12]
         draft, infographic = await run_post_me(
-            text(), image(), body.post_id, app.state.post_loader, templates_dir, out_dir, settings
+            text_model, image_model, body.post_id, load_post, templates_dir, out_dir, settings
         )
         return {
             "draft": draft,

@@ -152,3 +152,12 @@ def test_fetch_post_directus_error_is_not_found():
     tool, _ = items_tool(error=True)
     with pytest.raises(PostNotFound):
         asyncio.run(fetch_post([tool], "posts", "42"))
+
+
+def test_missing_directus_config_uses_no_units(settings, redis, templates):
+    app = create_app(settings, redis=redis, text_model=FakeToolModel(HAPPY), image_model=FakeImageModel())
+    client = TestClient(app, headers={"X-Client-Secret": settings.client_secret})
+    r = client.post("/post-me", json={"post_id": "42"})
+    assert r.status_code == 500
+    assert "DIRECTUS_MCP_URL" in r.json()["detail"]
+    assert used(redis) is None

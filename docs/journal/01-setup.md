@@ -26,3 +26,11 @@ Uvicorn, the server, has its own setting that trusts this header from localhost.
 ## Tests
 
 Seven tests: missing secret, wrong secret, right secret, docs disabled, refusing to start without a secret, and the two IP cases.
+
+## Found in review: "checked first" wasn't really first
+
+At the end of the build, a fresh reviewer found that the secret was checked as a FastAPI *dependency*, and FastAPI reads and parses the request body before running dependencies. So a caller without the secret could still upload a big file or send broken JSON and get a `400`/`422` back, which also gave away the endpoints' shape.
+
+The fix was to move the check into a small ASGI middleware, which runs before anything reads the body. Now a wrong secret gets `403` and nothing else happens. A test sends unauthenticated broken JSON and a 2 MB upload and expects `403` for both.
+
+Lesson: "this check runs first" is something to test, not assume.
