@@ -5,7 +5,7 @@ import uuid
 from typing import Annotated
 
 import redis.asyncio as aioredis
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, StringConstraints
 
@@ -16,6 +16,7 @@ from .icon_me import run_icon_me
 from .images import GenerationFailed, image_type
 from .post_me import INFOGRAPHIC_DESCRIPTION, LINKEDIN_TEMPLATE, infographic_image, run_post_me
 from .quota import QuotaExceeded, QuotaUnavailable, reserve
+from .runs import list_runs, save_meta
 from .security import ClientSecretMiddleware, client_ip
 
 
@@ -125,7 +126,13 @@ def create_app(
         (input_dir / f"{run_id}{ext}").write_bytes(data)
         out_dir = settings.data_dir / "output" / "icon-me" / run_id
         paths = await run_icon_me(text_model, image_model, data, mime, variations, out_dir, settings)
-        return {"files": [str(p.relative_to(settings.data_dir)) for p in paths]}
+        files = [str(p.relative_to(settings.data_dir)) for p in paths]
+        save_meta(out_dir, {"variations": variations, "files": files})
+        return {"files": files}
+
+    @app.get("/icon-me")
+    def list_icon_runs(limit: Annotated[int, Query(ge=1, le=200)] = 50) -> dict:
+        return {"runs": list_runs(settings.data_dir / "output" / "icon-me", limit)}
 
     @app.post("/post-me")
     async def post_me(request: Request, body: PostMeRequest) -> dict:
@@ -152,11 +159,16 @@ def create_app(
         draft, infographic = await run_post_me(
             text_model, image_model, body.post_id, load_post, templates_dir, out_dir, settings
         )
-        return {
-            "draft": draft,
+        files = {
             "draft_file": str((out_dir / "linkedin.md").relative_to(settings.data_dir)),
             "infographic_file": str(infographic.relative_to(settings.data_dir)),
         }
+        save_meta(out_dir, {"post_id": body.post_id, **files})
+        return {"draft": draft, **files}
+
+    @app.get("/post-me")
+    def list_post_runs(limit: Annotated[int, Query(ge=1, le=200)] = 50) -> dict:
+        return {"runs": list_runs(settings.data_dir / "output" / "post-me", limit)}
 
     return app
 

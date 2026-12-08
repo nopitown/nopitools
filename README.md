@@ -122,6 +122,24 @@ Responses: `404` if the post doesn't exist (or the token can't read it), `500` i
 
 Always proofread the infographic: image models can misspell words.
 
+## Listing what you've generated
+
+```bash
+curl -H "X-Client-Secret: $CLIENT_SECRET" "http://localhost:8000/icon-me?limit=20"
+curl -H "X-Client-Secret: $CLIENT_SECRET" http://localhost:8000/post-me
+```
+
+Both return finished runs, newest first. `limit` is 1 to 200 (default 50). Listing doesn't use your daily limit.
+
+```json
+{"runs": [{"run_id": "…", "created_at": "2026-12-08T15:04:05+00:00",
+           "variations": ["waving"], "files": ["output/icon-me/…/icon-1.png"]}]}
+```
+
+Post me runs have `post_id`, `draft_file` and `infographic_file` instead of `variations` and `files`.
+
+Each finished run writes a `meta.json` in its output folder; failed runs don't, so they aren't listed.
+
 ## Logs
 
 Warnings print to the terminal running the server, prefixed `nopitools`. They show the real cause behind a vague response, for example the exact Directus error behind a `404`, or the text an image model sent instead of an image. Logs never include post content.
