@@ -67,6 +67,22 @@ cp -r examples/templates templates
 
 Then replace them with your own: your voice in `linkedin.md`, your brand in `infographic/template.md`, and your own artwork for the reference and faces. The example images are simple placeholders.
 
+### Adding your own images
+
+Use the `nopitools-assets` command, which resizes and compresses each image and saves it in the right place:
+
+```bash
+uv run nopitools-assets face wink.png --name wink          # infographic face
+uv run nopitools-assets icon question.png --name question  # Icon me reference
+uv run nopitools-assets illustration me.png                 # big illustration
+uv run nopitools-assets reference example.png               # example infographic
+uv run nopitools-assets reference example-big.png --with-illustration
+```
+
+It accepts PNG, JPEG, WEBP, and SVG on macOS. It refuses to replace an existing file unless you pass `--force`.
+
+With Claude Code, the `add-asset` skill (`.claude/skills/add-asset/`) does this for you: share the images or text templates and it works out where each goes.
+
 ### What goes where
 
 Everything both tools use lives in `templates/` (ignored by git):
