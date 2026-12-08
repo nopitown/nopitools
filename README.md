@@ -7,6 +7,56 @@ A small personal API with two agent-powered tools, built with LangChain and Gemi
 
 It is protected by a client secret and daily limits, so it can move to production later.
 
+## How it works
+
+### Every request
+
+Checks run cheapest first, and nothing is spent until everything that can fail for free has passed.
+
+```mermaid
+flowchart LR
+    A[Request] --> B{Client secret?}
+    B -- wrong --> X1[403]
+    B -- ok --> C{Valid input,<br/>templates and setup?}
+    C -- no --> X2[422 / 500<br/>no units used]
+    C -- yes --> D{Daily limits<br/>in Redis}
+    D -- over --> X3[429]
+    D -- ok --> E[Reserve units] --> F[Run the agent] --> G{Every file<br/>produced?}
+    G -- no --> X4[502]
+    G -- yes --> H[Save meta.json<br/>and reply]
+```
+
+### Post me
+
+```mermaid
+flowchart TD
+    subgraph once [Once, when adding an image]
+        L1[nopitools-assets] --> L2[Optimize: 384 px PNG<br/>or 768 px WEBP]
+        L2 --> L3[Gemini drafts a label<br/>you can edit it]
+    end
+    subgraph run [Every run: the agent]
+        S1[read_post<br/>from Directus via MCP] --> S2[read_linkedin_template]
+        S2 --> S3[save_draft]
+        S3 --> S4[choose_visuals<br/>reads labels only:<br/>1 reference + up to 3 accessories]
+        S4 -- refused, with the reason --> S4
+        S4 --> S5[generate_infographic<br/>loads only the chosen images]
+    end
+    L3 -. labels .-> S4
+    S5 --> O[linkedin.md + infographic.png]
+```
+
+The model decides what to write and which visuals fit; the tools enforce the rules: the post ID is fixed, the choice is checked against the catalog and `MAX_ACCESSORIES`, and the infographic is generated at most once.
+
+### Icon me
+
+```mermaid
+flowchart LR
+    V[Variations] --> A[Agent writes one prompt<br/>per variation]
+    A --> T[generate_icon<br/>each index once]
+    R[icon-references/<br/>all images] --> T
+    T --> O[icon-1.png, icon-2.png …]
+```
+
 ## Setup
 
 ```bash
