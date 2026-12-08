@@ -47,7 +47,7 @@ def load_infographic_template(templates_dir: Path, with_illustration: bool) -> I
         if illustration_path is None:
             raise TemplateError(f"Missing templates/{INFOGRAPHIC_DIR}/illustration.png (or .jpg / .webp)")
         illustration = load_reference(
-            illustration_path, "Large illustration of the author, to place in the infographic as the reference does:"
+            illustration_path, "Large illustration of the author. Size and place it exactly as the template description says:"
         )
     return InfographicTemplate(
         description=(folder / "template.md").read_text(),
