@@ -1,7 +1,7 @@
 [project]
 name = "nopitools"
 version = "0.1.0"
-description = "Add your description here"
+description = "Personal API: Icon me and Post me agents"
 readme = "README.md"
 authors = [
     { name = "Elizabeth Manrique", email = "39603392+nopitown@users.noreply.github.com" }
@@ -10,12 +10,21 @@ requires-python = ">=3.14"
 dependencies = [
     "fastapi[standard]>=0.165.2",
     "langchain>=1.5.2",
+    "langchain-google-genai>=4.6.0",
+    "langchain-mcp-adapters>=0.3.2",
+    "pillow>=13.0.0",
+    "pydantic-settings>=2.16.4",
     "python-dotenv>=1.2.4",
+    "python-multipart>=0.0.34",
+    "redis>=8.2.0",
 ]
-
-[project.scripts]
-nopitools = "nopitools:main"
 
 [build-system]
 requires = ["uv_build>=0.13.13,<0.14.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "fakeredis[lua]>=2.41.0",
+    "pytest>=9.2.0",
+]
