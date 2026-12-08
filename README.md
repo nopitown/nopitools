@@ -55,6 +55,28 @@ Days reset at midnight UTC. Over a limit gets `429`. If Redis is down, requests 
 
 Outputs are reserved before generation starts and aren't refunded if it fails, so a failing request can't be retried for free forever.
 
+## Icon me
+
+Send one illustration and describe each variation you want. Each variation becomes one icon and uses 1 unit of your daily limit.
+
+```bash
+curl -X POST http://localhost:8000/icon-me \
+  -H "X-Client-Secret: $CLIENT_SECRET" \
+  -F "illustration=@my-illustration.png" \
+  -F "variations=waving" \
+  -F "variations=holding a laptop"
+```
+
+Reply:
+
+```json
+{"files": ["output/icon-me/<run-id>/icon-1.png", "output/icon-me/<run-id>/icon-2.png"]}
+```
+
+- The illustration must be PNG, JPEG or WEBP, up to `MAX_UPLOAD_MB`. It's kept in `input/`.
+- The most variations per request is `min(AGENT_TOOL_CALL_LIMIT, AGENT_MODEL_CALL_LIMIT - 1)`: 9 with the defaults.
+- If any icon can't be generated (for example the model refuses), you get `502` and the units are still used.
+
 ## Private folders
 
 `input/`, `templates/` and `output/` are ignored by git. Your reference images, templates and generated files stay on your machine.
