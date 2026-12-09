@@ -5,15 +5,13 @@ from fastapi.testclient import TestClient
 
 from nopitools.api import create_app
 
-from .fakes import FakeImageModel, FakeToolModel, call, done, png_bytes
+from .fakes import FakeGemini, FakeToolModel, call, done, png_bytes
 from .test_post_me import HAPPY, IMAGES, found, templates  # noqa: F401  (fixture)
 
 
 def client_for(settings, script, **kw):
-    app = create_app(
-        settings, redis=fakeredis.FakeAsyncRedis(), text_model=FakeToolModel(script),
-        image_model=FakeImageModel(), post_loader=found, **kw,
-    )
+    FakeGemini.use(FakeToolModel(script))
+    app = create_app(settings, redis=fakeredis.FakeAsyncRedis(), post_loader=found, **kw)
     return TestClient(app, headers={"X-Client-Secret": settings.client_secret})
 
 

@@ -12,7 +12,7 @@ from nopitools.post_me.directus import PostNotFound, fetch_post
 from nopitools.core.quota import ip_key
 from nopitools.post_me.visuals import write_label
 
-from .fakes import FakeImageModel, FakeToolModel, call, done, png_bytes
+from .fakes import FakeGemini, FakeToolModel, call, done, png_bytes
 
 POST = json.dumps({"id": "42", "title": "Made-up post", "content": "Three tips for tiny icons."})
 
@@ -82,10 +82,8 @@ MASCOT = {"post_id": "42", "template": "with-mascot"}
 
 
 def make_client(settings, redis, responses, load_post=found, image_model=None):
-    image_model = image_model or FakeImageModel()
-    app = create_app(
-        settings, redis=redis, text_model=FakeToolModel(responses), image_model=image_model, post_loader=load_post
-    )
+    image_model = FakeGemini.use(FakeToolModel(responses), image_model)
+    app = create_app(settings, redis=redis, post_loader=load_post)
     return TestClient(app, headers={"X-Client-Secret": settings.client_secret}), image_model
 
 
@@ -339,7 +337,8 @@ def test_template_requiring_more_than_the_max_uses_no_units(settings, redis, tem
 
 
 def test_missing_directus_config_uses_no_units(settings, redis, templates):
-    app = create_app(settings, redis=redis, text_model=FakeToolModel(HAPPY), image_model=FakeImageModel())
+    FakeGemini.use(FakeToolModel(HAPPY))
+    app = create_app(settings, redis=redis)
     client = TestClient(app, headers={"X-Client-Secret": settings.client_secret})
     r = client.post("/post-me", json=PLAIN)
     assert r.status_code == 500

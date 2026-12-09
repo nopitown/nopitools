@@ -84,3 +84,16 @@ class FakeLabelModel(BaseChatModel):
             raise RuntimeError("quota exceeded")
         self.received.append(messages)
         return ChatResult(generations=[ChatGeneration(message=AIMessage(content=self.reply))])
+
+
+class FakeGemini:
+    """The models `core.models` hands out in tests (see the autouse fixture in
+    conftest.py). Set them before create_app, which builds them at startup."""
+
+    text = None
+    image = None
+
+    @classmethod
+    def use(cls, text, image=None):
+        cls.text, cls.image = text, image or FakeImageModel()
+        return cls.image

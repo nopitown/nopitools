@@ -3,6 +3,17 @@ from fastapi.testclient import TestClient
 
 from nopitools.api import create_app
 from nopitools.config import Settings
+from nopitools.core import models
+
+from .fakes import FakeGemini, FakeImageModel, FakeToolModel
+
+
+@pytest.fixture(autouse=True)
+def fake_gemini(monkeypatch):
+    """No test talks to Gemini: the model builders return FakeGemini's models."""
+    FakeGemini.use(FakeToolModel([]))
+    monkeypatch.setattr(models, "text_model", lambda settings: FakeGemini.text)
+    monkeypatch.setattr(models, "image_model", lambda settings: FakeGemini.image)
 
 
 @pytest.fixture

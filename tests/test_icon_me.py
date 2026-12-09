@@ -11,7 +11,7 @@ from nopitools.api import create_app
 from nopitools.core.images import GenerationFailed
 from nopitools.core.quota import ip_key
 
-from .fakes import FakeImageModel, FakeToolModel, call, done, png_bytes
+from .fakes import FakeGemini, FakeImageModel, FakeToolModel, call, done, png_bytes
 
 
 @pytest.fixture
@@ -29,8 +29,8 @@ def references(settings):
 
 
 def make_client(settings, redis, responses, image_model=None):
-    image_model = image_model or FakeImageModel()
-    app = create_app(settings, redis=redis, text_model=FakeToolModel(responses), image_model=image_model)
+    image_model = FakeGemini.use(FakeToolModel(responses), image_model)
+    app = create_app(settings, redis=redis)
     return TestClient(app, headers={"X-Client-Secret": settings.client_secret}), image_model
 
 
