@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from nopitools.icon_me import load_icon_references
-from nopitools.post_me import LINKEDIN_TEMPLATE, load_infographic_template
+from nopitools.post_me import LINKEDIN_TEMPLATE, load_infographic
 
 EXAMPLES = Path(__file__).parent.parent / "examples" / "templates"
 
@@ -12,9 +12,9 @@ def test_example_icon_references_load():
     assert len(load_icon_references(EXAMPLES)) >= 1
 
 
-def test_example_infographic_template_loads():
-    template = load_infographic_template(EXAMPLES)
-    assert template.references and template.accessories and template.description.strip()
+def test_example_infographic_loads():
+    infographic = load_infographic(EXAMPLES)
+    assert infographic.templates and infographic.accessories and infographic.instructions.strip()
 
 
 def test_example_linkedin_guide_exists():

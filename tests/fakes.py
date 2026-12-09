@@ -29,11 +29,21 @@ def done(text: str = "Done.") -> AIMessage:
 class FakeToolModel(GenericFakeChatModel):
     """Replies with a scripted list (or endless iterator) of messages."""
 
+    received: list = []
+
     def __init__(self, responses, **kw):
         super().__init__(messages=iter(responses), **kw)
 
     def bind_tools(self, tools, **kwargs):
         return self
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs: Any) -> ChatResult:
+        self.received.append(messages)
+        return super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
+
+    @property
+    def system_prompt(self) -> str:
+        return next(m.content for m in self.received[0] if m.type == "system")
 
 
 class FakeImageModel(BaseChatModel):

@@ -7,14 +7,14 @@ from typing import Annotated
 import redis.asyncio as aioredis
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from . import directus, models
 from .config import Settings
 from .directus import PostNotFound
 from .icon_me import load_icon_references, run_icon_me
 from .images import GenerationFailed, TemplateError
-from .post_me import LINKEDIN_TEMPLATE, load_infographic_template, run_post_me
+from .post_me import LINKEDIN_TEMPLATE, load_infographic, run_post_me
 from .quota import QuotaExceeded, QuotaUnavailable, reserve
 from .runs import list_runs, save_meta
 from .security import ClientSecretMiddleware, client_ip
@@ -33,12 +33,19 @@ def _setup_logging() -> None:
 
 
 class PostMeRequest(BaseModel):
+    # Unknown fields are refused, so a removed or misspelled option fails loudly
+    # instead of being ignored.
+    model_config = ConfigDict(extra="forbid")
+
     post_id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
-    # Accessories to include for sure, by name. Needed for those labelled only_on_request.
-    use: list[str] = []
+    # The infographic template, by name (see GET /post-me/assets). It brings
+    # its own instructions and the accessories it requires.
+    template: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
 
 class IconMeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     variations: list[str]
 
 
@@ -140,13 +147,10 @@ def create_app(
         templates_dir = settings.data_dir / "templates"
         if not (templates_dir / LINKEDIN_TEMPLATE).is_file():
             raise HTTPException(500, f"Missing template: templates/{LINKEDIN_TEMPLATE}")
-        infographic = load_infographic_template(templates_dir)
-        use = body.use
-        unknown = [name for name in use if name not in infographic.accessories]
-        if unknown:
-            raise HTTPException(422, f"Unknown accessories: {', '.join(unknown)}")
-        if len(set(use)) != len(use) or len(use) > settings.max_accessories:
-            raise HTTPException(422, f"`use` takes up to {settings.max_accessories} different accessories")
+        infographic = load_infographic(templates_dir, settings.max_accessories)
+        chosen = infographic.templates.get(body.template)
+        if chosen is None:
+            raise HTTPException(422, f"Unknown template; choose one of: {', '.join(infographic.templates)}")
         text_model, image_model = gemini()
         load_post = post_loader_or_fail()
 
@@ -156,15 +160,35 @@ def create_app(
         # 3. Generate.
         out_dir = settings.data_dir / "output" / "post-me" / uuid.uuid4().hex[:12]
         result = await run_post_me(
-            text_model, image_model, body.post_id, load_post, templates_dir, infographic, use, out_dir, settings
+            text_model, image_model, body.post_id, load_post, templates_dir, infographic, body.template, out_dir, settings
         )
         files = {
             "draft_file": str((out_dir / "linkedin.md").relative_to(settings.data_dir)),
             "infographic_file": str(result.infographic.relative_to(settings.data_dir)),
         }
-        visuals = {"reference": result.reference, "accessories": result.accessories}
+        visuals = {"template": result.template, "accessories": result.accessories}
         save_meta(out_dir, {"post_id": body.post_id, **visuals, **files})
         return {"draft": result.draft, **files, **visuals}
+
+    @app.get("/post-me/assets")
+    def list_post_assets() -> dict:
+        """What the infographic can use, images inline: a client can show the
+        templates and pick one for `template` without another request."""
+        infographic = load_infographic(settings.data_dir / "templates", settings.max_accessories)
+        return {
+            "instructions": infographic.instructions,
+            "templates": [
+                {
+                    "name": t.name, "summary": t.summary, "requires": list(t.requires),
+                    "instructions": t.description, "image": t.data_url(),
+                }
+                for t in infographic.templates.values()
+            ],
+            "accessories": [
+                {"name": v.name, "description": v.description, "image": v.data_url()}
+                for v in infographic.accessories.values()
+            ],
+        }
 
     @app.get("/post-me")
     def list_post_runs(limit: Annotated[int, Query(ge=1, le=200)] = 50) -> dict:

@@ -18,14 +18,15 @@ POST = json.dumps({"id": "42", "title": "Made-up post", "content": "Three tips f
 
 # Distinct images so tests can tell which ones were sent.
 IMAGES = {
-    "references/plain": png_bytes("white"),
-    "references/with-mascot": png_bytes("gray"),
+    "templates/plain": png_bytes("white"),
+    "templates/with-mascot": png_bytes("gray"),
     "accessories/wink": png_bytes("red"),
     "accessories/logo": png_bytes("black"),
     "accessories/mascot": png_bytes("pink"),
     "accessories/sticker": png_bytes("yellow"),
 }
-ON_REQUEST = {"accessories/mascot"}
+# The with-mascot template needs the mascot accessory.
+REQUIRES = {"templates/with-mascot": ["mascot"]}
 
 
 @pytest.fixture
@@ -38,12 +39,19 @@ def templates(settings):
     d = settings.data_dir / "templates"
     (d / "infographic").mkdir(parents=True)
     (d / "linkedin.md").write_text("Hook\n\n3 bullets\n\nLink")
-    (d / "infographic" / "template.md").write_text("Two columns {left, right}, brand colours teal and orange.")
+    (d / "infographic" / "instructions.md").write_text("Brand colours teal and orange {not a placeholder}.")
     for key, data in IMAGES.items():
-        path = d / "infographic" / f"{key}.png"
-        path.parent.mkdir(exist_ok=True)
-        path.write_bytes(data)
-        write_label(path.with_suffix(".md"), f"Label of {key.split('/')[1]}.", only_on_request=key in ON_REQUEST)
+        kind, name = key.split("/")
+        if kind == "templates":
+            folder = d / "infographic" / "templates" / name
+            folder.mkdir(parents=True)
+            (folder / "reference.png").write_bytes(data)
+            write_label(folder / "instructions.md", f"Instructions of {name}.", REQUIRES.get(key, []), f"Summary of {name}.")
+        else:
+            path = d / "infographic" / kind / f"{name}.png"
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(data)
+            write_label(path.with_suffix(".md"), f"Label of {name}.")
     return d
 
 
@@ -55,8 +63,8 @@ async def missing(post_id: str) -> str:
     raise PostNotFound(post_id)
 
 
-def choose(call_id="4", reference="plain", accessories=("wink",)):
-    return call("choose_visuals", call_id, reference=reference, accessories=list(accessories))
+def choose(call_id="4", accessories=("wink",)):
+    return call("choose_visuals", call_id, accessories=list(accessories))
 
 
 def generate(call_id="5", prompt="Infographic: three tips"):
@@ -69,6 +77,8 @@ START = [
     call("save_draft", "3", text="Tiny icons, big impact."),
 ]
 HAPPY = START + [choose(), generate(), done()]
+PLAIN = {"post_id": "42", "template": "plain"}
+MASCOT = {"post_id": "42", "template": "with-mascot"}
 
 
 def make_client(settings, redis, responses, load_post=found, image_model=None):
@@ -99,7 +109,7 @@ def url(key: str) -> str:
 
 def test_returns_draft_and_infographic(settings, redis, templates):
     client, image_model = make_client(settings, redis, HAPPY)
-    r = client.post("/post-me", json={"post_id": "42"})
+    r = client.post("/post-me", json=PLAIN)
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["draft"] == "Tiny icons, big impact."
@@ -111,142 +121,227 @@ def test_returns_draft_and_infographic(settings, redis, templates):
 
 def test_choice_is_saved_in_meta(settings, redis, templates):
     client, _ = make_client(settings, redis, START + [choose(accessories=["wink", "logo"]), generate(), done()])
-    body = client.post("/post-me", json={"post_id": "42"}).json()
+    body = client.post("/post-me", json=PLAIN).json()
     meta = json.loads((settings.data_dir / body["infographic_file"]).with_name("meta.json").read_text())
-    assert meta["reference"] == "plain"
+    assert meta["template"] == "plain"
     assert meta["accessories"] == ["wink", "logo"]
 
 
 def test_missing_post_is_404(settings, redis, templates):
     client, image_model = make_client(settings, redis, HAPPY, load_post=missing)
-    assert client.post("/post-me", json={"post_id": "nope"}).status_code == 404
+    assert client.post("/post-me", json={"post_id": "nope", "template": "plain"}).status_code == 404
     assert image_model.calls == 0
 
 
 def test_missing_draft_is_502(settings, redis, templates):
     client, _ = make_client(settings, redis, [call("read_post", "1"), choose(), generate(), done()])
-    assert client.post("/post-me", json={"post_id": "42"}).status_code == 502
+    assert client.post("/post-me", json=PLAIN).status_code == 502
 
 
 @pytest.mark.parametrize("post_id", ["", "   ", "x" * 101])
 def test_bad_post_id_is_422(settings, redis, templates, post_id):
     client, _ = make_client(settings, redis, HAPPY)
-    assert client.post("/post-me", json={"post_id": post_id}).status_code == 422
+    assert client.post("/post-me", json={"post_id": post_id, "template": "plain"}).status_code == 422
     assert used(redis) is None
 
 
 # --- only the chosen images are sent ---
 
-def test_sends_only_the_chosen_reference_and_accessories(settings, redis, templates):
+def test_sends_only_the_template_image_and_chosen_accessories(settings, redis, templates):
     client, image_model = make_client(settings, redis, START + [choose(accessories=["logo"]), generate(), done()])
-    assert client.post("/post-me", json={"post_id": "42"}).status_code == 200
+    assert client.post("/post-me", json=PLAIN).status_code == 200
     texts, images = sent(image_model)
-    assert images == [url("references/plain"), url("accessories/logo")]
+    assert images == [url("templates/plain"), url("accessories/logo")]
     assert "Label of logo." in texts  # each image travels with its label
-    assert "teal and orange" in texts and "three tips" in texts
+    # Root and template instructions always go, word for word, whatever the agent wrote.
+    assert "teal and orange {not a placeholder}" in texts and "Instructions of plain." in texts
+    assert "three tips" in texts
+    assert texts.index("teal and orange") < texts.index("Instructions of plain.") < texts.index("three tips")
 
 
 def test_no_accessories_is_fine(settings, redis, templates):
     client, image_model = make_client(settings, redis, START + [choose(accessories=[]), generate(), done()])
-    assert client.post("/post-me", json={"post_id": "42"}).status_code == 200
-    assert sent(image_model)[1] == [url("references/plain")]
+    assert client.post("/post-me", json=PLAIN).status_code == 200
+    assert sent(image_model)[1] == [url("templates/plain")]
 
 
-def test_catalog_with_labels_is_in_the_agents_instructions(settings, templates):
-    from nopitools.post_me import load_infographic_template, visuals_catalog
+def test_catalog_splits_required_and_other_accessories(settings, templates):
+    from nopitools.post_me import load_infographic, visuals_catalog
 
-    catalog = visuals_catalog(load_infographic_template(templates), use=[])
-    assert "wink: Label of wink." in catalog
-    assert "mascot" in catalog and "only when requested" in catalog
+    catalog = visuals_catalog(load_infographic(templates), "with-mascot")
+    required, others = catalog.split("Other accessories")
+    assert "mascot: Label of mascot." in required
+    assert "wink: Label of wink." in others and "mascot" not in others
+
+
+def test_agent_sees_root_and_chosen_template_instructions(settings, redis, templates):
+    client, _ = make_client(settings, redis, HAPPY)
+    app_model = client.app.state.text_model
+    assert client.post("/post-me", json=MASCOT).status_code == 200
+    system = app_model.system_prompt
+    assert "teal and orange {not a placeholder}" in system
+    assert "Instructions of with-mascot." in system
+    assert "Instructions of plain." not in system  # only the chosen template
 
 
 # --- the selection step's rules ---
 
 def test_generate_before_choosing_is_refused(settings, redis, templates):
     client, image_model = make_client(settings, redis, START + [generate("4"), done()])
-    assert client.post("/post-me", json={"post_id": "42"}).status_code == 502
+    assert client.post("/post-me", json=PLAIN).status_code == 502
     assert image_model.calls == 0
 
 
 @pytest.mark.parametrize(
     "bad_choice",
     [
-        {"reference": "nope", "accessories": ["wink"]},
-        {"reference": "plain", "accessories": ["nope"]},
-        {"reference": "plain", "accessories": ["wink", "logo", "sticker", "wink"]},  # duplicate
-        {"reference": "plain", "accessories": ["wink", "logo", "sticker", "mascot"]},  # over the max of 3
-        {"reference": "plain", "accessories": ["mascot"]},  # only on request
+        ["nope"],
+        ["wink", "logo", "wink"],  # duplicate
+        ["wink", "logo", "sticker", "mascot"],  # over the max of 3
     ],
 )
 def test_bad_choice_is_refused_and_can_be_corrected(settings, redis, templates, bad_choice):
-    script = START + [call("choose_visuals", "4", **bad_choice), choose("5"), generate("6"), done()]
+    script = START + [choose("4", bad_choice), choose("5"), generate("6"), done()]
     client, image_model = make_client(settings, redis, script)
-    assert client.post("/post-me", json={"post_id": "42"}).status_code == 200
-    assert sent(image_model)[1] == [url("references/plain"), url("accessories/wink")]
+    assert client.post("/post-me", json=PLAIN).status_code == 200
+    assert sent(image_model)[1] == [url("templates/plain"), url("accessories/wink")]
 
 
-def test_requested_accessory_is_allowed_and_always_included(settings, redis, templates):
-    client, image_model = make_client(settings, redis, START + [choose(accessories=["wink"]), generate(), done()])
-    r = client.post("/post-me", json={"post_id": "42", "use": ["mascot"]})
+def test_the_requested_template_is_used(settings, redis, templates):
+    client, image_model = make_client(settings, redis, START + [choose(accessories=[]), generate(), done()])
+    r = client.post("/post-me", json=MASCOT)
     assert r.status_code == 200
-    assert url("accessories/mascot") in sent(image_model)[1]
+    texts, images = sent(image_model)
+    assert images[0] == url("templates/with-mascot")
+    assert "Instructions of with-mascot." in texts and "Instructions of plain." not in texts
+    assert r.json()["template"] == "with-mascot"
 
 
-def test_requested_accessories_count_towards_the_max(settings, redis, templates):
+def test_required_accessories_are_always_included(settings, redis, templates):
+    client, image_model = make_client(settings, redis, START + [choose(accessories=["wink"]), generate(), done()])
+    r = client.post("/post-me", json=MASCOT)
+    assert sent(image_model)[1] == [url("templates/with-mascot"), url("accessories/mascot"), url("accessories/wink")]
+    assert r.json()["accessories"] == ["mascot", "wink"]
+
+
+def test_choosing_a_required_accessory_again_is_fine(settings, redis, templates):
+    client, image_model = make_client(settings, redis, START + [choose(accessories=["mascot"]), generate(), done()])
+    assert client.post("/post-me", json=MASCOT).json()["accessories"] == ["mascot"]
+
+
+def test_required_accessories_count_towards_the_max(settings, redis, templates):
     script = START + [choose(accessories=["wink", "logo", "sticker"]), choose("5", accessories=["wink", "logo"]),
                       generate("6"), done()]
     client, image_model = make_client(settings, redis, script)
-    assert client.post("/post-me", json={"post_id": "42", "use": ["mascot"]}).status_code == 200
+    assert client.post("/post-me", json=MASCOT).status_code == 200
     assert len(sent(image_model)[1]) == 4  # reference + mascot + 2 chosen
 
 
-@pytest.mark.parametrize("use", [["nope"], ["wink", "logo", "sticker", "mascot"]])
-def test_bad_use_is_422_and_uses_no_units(settings, redis, templates, use):
+@pytest.mark.parametrize("body", [{"post_id": "42"}, {"post_id": "42", "template": "nope"},
+                                  {"post_id": "42", "template": " "}])
+def test_missing_or_unknown_template_is_422_and_uses_no_units(settings, redis, templates, body):
     client, _ = make_client(settings, redis, HAPPY)
-    assert client.post("/post-me", json={"post_id": "42", "use": use}).status_code == 422
+    r = client.post("/post-me", json=body)
+    assert r.status_code == 422
+    assert used(redis) is None
+
+
+def test_unknown_template_lists_the_valid_ones(settings, redis, templates):
+    client, _ = make_client(settings, redis, HAPPY)
+    detail = client.post("/post-me", json={"post_id": "42", "template": "nope"}).json()["detail"]
+    assert "plain" in detail and "with-mascot" in detail
+
+
+def test_removed_use_field_is_422(settings, redis, templates):
+    client, _ = make_client(settings, redis, HAPPY)
+    assert client.post("/post-me", json={**PLAIN, "use": ["wink"]}).status_code == 422
+
+
+def test_unknown_field_is_422_and_uses_no_units(settings, redis, templates):
+    # A removed option (like the old `illustration` flag) must fail loudly, not be ignored.
+    client, _ = make_client(settings, redis, HAPPY)
+    r = client.post("/post-me", json={**PLAIN, "illustration": True})
+    assert r.status_code == 422
+    assert "illustration" in r.text
     assert used(redis) is None
 
 
 def test_infographic_before_reading_post_is_refused(settings, redis, templates):
     script = [choose("1"), generate("2"), call("save_draft", "3", text="x"), done()]
     client, image_model = make_client(settings, redis, script)
-    assert client.post("/post-me", json={"post_id": "42"}).status_code == 502
+    assert client.post("/post-me", json=PLAIN).status_code == 502
     assert image_model.calls == 0
 
 
 def test_infographic_generated_once(settings, redis, templates):
     client, image_model = make_client(settings, redis, START + [choose(), generate(), generate("6"), done()])
-    assert client.post("/post-me", json={"post_id": "42"}).status_code == 200
+    assert client.post("/post-me", json=PLAIN).status_code == 200
     assert image_model.calls == 1
 
 
 # --- setup problems never cost units ---
 
-@pytest.mark.parametrize("path", ["linkedin.md", "infographic/template.md", "infographic/references"])
+@pytest.mark.parametrize("path", ["linkedin.md", "infographic/instructions.md", "infographic/templates"])
 def test_missing_template_uses_no_units(settings, redis, templates, path):
     import shutil
 
     target = templates / path
     shutil.rmtree(target) if target.is_dir() else target.unlink()
     client, _ = make_client(settings, redis, HAPPY)
-    r = client.post("/post-me", json={"post_id": "42"})
+    r = client.post("/post-me", json=PLAIN)
     assert r.status_code == 500
     assert path.split("/")[-1].split(".")[0] in r.json()["detail"]
+    assert used(redis) is None
+
+
+@pytest.mark.parametrize("old", ["template.md", "references"])
+def test_old_layout_is_a_setup_error(settings, redis, templates, old):
+    target = templates / "infographic" / old
+    target.mkdir() if old == "references" else target.write_text("Old.")
+    client, _ = make_client(settings, redis, HAPPY)
+    r = client.post("/post-me", json=PLAIN)
+    assert r.status_code == 500 and "old layout" in r.json()["detail"]
+    assert used(redis) is None
+
+
+@pytest.mark.parametrize("missing", ["reference.png", "instructions.md"])
+def test_incomplete_template_folder_uses_no_units(settings, redis, templates, missing):
+    (templates / "infographic" / "templates" / "plain" / missing).unlink()
+    client, _ = make_client(settings, redis, HAPPY)
+    r = client.post("/post-me", json=PLAIN)
+    assert r.status_code == 500 and "templates/plain/" in r.json()["detail"]
     assert used(redis) is None
 
 
 def test_unlabelled_image_uses_no_units(settings, redis, templates):
     (templates / "infographic" / "accessories" / "wink.md").unlink()
     client, _ = make_client(settings, redis, HAPPY)
-    r = client.post("/post-me", json={"post_id": "42"})
+    r = client.post("/post-me", json=PLAIN)
     assert r.status_code == 500 and "wink" in r.json()["detail"]
+    assert used(redis) is None
+
+
+def test_required_accessory_that_does_not_exist_uses_no_units(settings, redis, templates):
+    write_label(templates / "infographic" / "templates" / "plain" / "instructions.md", "Plain.", ["ghost"])
+    client, _ = make_client(settings, redis, HAPPY)
+    r = client.post("/post-me", json=PLAIN)
+    assert r.status_code == 500 and "ghost" in r.json()["detail"]
+    assert used(redis) is None
+
+
+def test_template_requiring_more_than_the_max_uses_no_units(settings, redis, templates):
+    write_label(templates / "infographic" / "templates" / "plain" / "instructions.md", "Plain.",
+                ["wink", "logo", "sticker", "mascot"])
+    client, _ = make_client(settings, redis, HAPPY)
+    r = client.post("/post-me", json=PLAIN)
+    assert r.status_code == 500 and "MAX_ACCESSORIES" in r.json()["detail"]
     assert used(redis) is None
 
 
 def test_missing_directus_config_uses_no_units(settings, redis, templates):
     app = create_app(settings, redis=redis, text_model=FakeToolModel(HAPPY), image_model=FakeImageModel())
     client = TestClient(app, headers={"X-Client-Secret": settings.client_secret})
-    r = client.post("/post-me", json={"post_id": "42"})
+    r = client.post("/post-me", json=PLAIN)
     assert r.status_code == 500
     assert "DIRECTUS_MCP_URL" in r.json()["detail"]
     assert used(redis) is None

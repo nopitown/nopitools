@@ -1,7 +1,8 @@
-# Infographic template (example)
+# Infographic instructions (example)
 
-An example layout for a fictional blog. Replace the colours, fonts and rules with your own,
-and replace the images in references/ and accessories/ with your own.
+General rules for every infographic of a fictional blog. Each template in templates/
+adds its own layout. Replace the colours, fonts and rules with your own, and the
+images in templates/ and accessories/ with your own.
 
 ## Canvas
 - Square, 1:1. Everything stays inside a margin of about 6% of the width.
@@ -12,16 +13,8 @@ and replace the images in references/ and accessories/ with your own.
 - Body text in a clean sans-serif, one size for all cards.
 - Blog name, small, top right.
 
-## Layout, from top to bottom
-1. Kicker: short uppercase label followed by a dash.
-2. Headline: two lines, with the small cartoon face right after the last word.
-3. Two or three cards. Each card: an orange left bar, a simple line icon in a rounded
-   tile, a bold title and one or two short lines.
-4. Footer, centred: "Read more at <link>" with the link in orange.
-
 ## Accessories
 - Use only the accessories provided, each exactly as its label says.
-- A small face goes right after the headline, the same height as the headline text.
 - Accessories never cover text.
 
 ## Content rules

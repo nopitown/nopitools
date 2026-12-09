@@ -10,18 +10,20 @@ from .agent import run_agent
 from .config import Settings
 from .directus import PostNotFound
 from .images import GenerationFailed, TemplateError, generate_image
-from .visuals import Visual, load_catalog
+from .visuals import Visual, load_catalog, load_templates
 
 LINKEDIN_TEMPLATE = "linkedin.md"
 INFOGRAPHIC_DIR = "infographic"
+ROOT_INSTRUCTIONS = "instructions.md"
 
 
 @dataclass(frozen=True)
-class InfographicTemplate:
-    """templates/infographic/: template.md, references/ and accessories/ (labelled images)."""
+class Infographic:
+    """templates/infographic/: instructions.md for every infographic, templates/
+    (one folder each: example image + its own instructions) and accessories/."""
 
-    description: str
-    references: dict[str, Visual]
+    instructions: str
+    templates: dict[str, Visual]
     accessories: dict[str, Visual]
 
 
@@ -29,37 +31,51 @@ class InfographicTemplate:
 class PostMeResult:
     draft: str
     infographic: Path
-    reference: str
+    template: str
     accessories: list[str] = field(default_factory=list)
 
 
-def load_infographic_template(templates_dir: Path) -> InfographicTemplate:
-    """Checks every file the infographic may need. Raises TemplateError."""
+def load_infographic(templates_dir: Path, max_accessories: int | None = None) -> Infographic:
+    """Checks every file the infographic may need, and that no template requires
+    more than `max_accessories`. Raises TemplateError."""
     folder = templates_dir / INFOGRAPHIC_DIR
-    if not (folder / "template.md").is_file():
-        raise TemplateError(f"Missing templates/{INFOGRAPHIC_DIR}/template.md")
-    references = load_catalog(folder / "references")
-    if not references:
-        raise TemplateError(f"No labelled images in templates/{INFOGRAPHIC_DIR}/references/")
-    return InfographicTemplate(
-        description=(folder / "template.md").read_text(),
-        references=references,
-        accessories=load_catalog(folder / "accessories"),
-    )
+    where = f"templates/{INFOGRAPHIC_DIR}"
+    # Files from the old layout would be silently ignored, so they're an error.
+    if (folder / "template.md").exists() or (folder / "references").exists():
+        raise TemplateError(
+            f"{where}/ uses the old layout: move template.md to instructions.md, and each "
+            "references/<name> into templates/<name>/ as reference.<ext> + instructions.md"
+        )
+    if not (folder / ROOT_INSTRUCTIONS).is_file():
+        raise TemplateError(f"Missing {where}/{ROOT_INSTRUCTIONS}")
+    templates = load_templates(folder / "templates")
+    if not templates:
+        raise TemplateError(f"No templates in {where}/templates/")
+    accessories = load_catalog(folder / "accessories")
+    for t in templates.values():
+        missing = [a for a in t.requires if a not in accessories]
+        if missing:
+            raise TemplateError(f"templates/{t.name}/instructions.md requires unknown accessories: {', '.join(missing)}")
+        if max_accessories is not None and len(t.requires) > max_accessories:
+            raise TemplateError(
+                f"templates/{t.name}/instructions.md requires {len(t.requires)} accessories; "
+                f"MAX_ACCESSORIES is {max_accessories}"
+            )
+    return Infographic((folder / ROOT_INSTRUCTIONS).read_text(), templates, accessories)
 
 
-def visuals_catalog(template: InfographicTemplate, use: list[str]) -> str:
-    """The text the agent chooses from: names and labels, no images."""
-    lines = ["Example layouts (choose exactly one):"]
-    lines += [f"- {v.name}: {v.description}" for v in template.references.values()]
-    if template.accessories:
-        lines.append("Accessories (choose the ones that fit this post, or none):")
-        for v in template.accessories.values():
-            note = ""
-            if v.only_on_request:
-                note = " (requested: always included)" if v.name in use else " (only when requested: not available now)"
-            lines.append(f"- {v.name}: {v.description}{note}")
-    return "\n".join(lines)
+def visuals_catalog(infographic: Infographic, template: str) -> str:
+    """The accessories, by label (no images): required by the template, and the rest to choose from."""
+    chosen = infographic.templates[template]
+    lines = []
+    if chosen.requires:
+        lines.append("Required by this template (always included):")
+        lines += [f"- {name}: {infographic.accessories[name].description}" for name in chosen.requires]
+    others = [v for v in infographic.accessories.values() if v.name not in chosen.requires]
+    if others:
+        lines.append("Other accessories (choose the ones that fit this post, or none):")
+        lines += [f"- {v.name}: {v.description}" for v in others]
+    return "\n".join(lines) or "No accessories."
 
 
 SYSTEM_PROMPT = """You turn one blog post into material for LinkedIn.
@@ -72,16 +88,18 @@ Steps:
    talk to the author, waiting for approval, how to deliver messages, escaping
    characters for a chat app. Ignore those. Follow its structure and voice, and
    save only the finished post as plain text, with no escaping and no code block.
-3. Choose the visuals for the infographic with `choose_visuals`: one example layout,
-   and the accessories that fit this post (at most {max_accessories} in total,
-   including requested ones). Choose from the labels in the catalog below.
+3. The infographic's template is already chosen, with the accessories it
+   requires. Call `choose_visuals` with the other accessories that fit this post,
+   or an empty list (at most {max_accessories} in total, including the required
+   ones). Choose from the labels in the accessories list below.
 4. Call `generate_infographic` once, with a prompt describing the content of an
-   infographic that summarises the post for people who won't open it. Fit the
-   content to the infographic template described below (its sections, how much
-   text each holds). Spell every word you want on the image exactly. The chosen
-   images, their labels and the template description are sent for you.
-   Like the LinkedIn template, the infographic template may mention files, tools
-   or steps from another workflow (HTML, rendering, waiting for approval). Ignore
+   infographic that summarises the post for people who won't open it. Follow the
+   general instructions and fit the content to the template's instructions below
+   (its sections, how much text each holds). Spell every word you want on the
+   image exactly. The images, their labels and both sets of instructions are
+   sent for you.
+   Like the LinkedIn template, the instructions may mention files, tools or
+   steps from another workflow (HTML, rendering, waiting for approval). Ignore
    those and use only what describes how the image looks.
 5. Reply with a one-line summary.
 
@@ -96,15 +114,17 @@ async def run_post_me(
     post_id: str,
     load_post: Callable[[str], Awaitable[str]],
     templates_dir: Path,
-    infographic: InfographicTemplate,
-    use: list[str],
+    infographic: Infographic,
+    template: str,
     out_dir: Path,
     settings: Settings,
 ) -> PostMeResult:
     out_dir.mkdir(parents=True, exist_ok=True)
     draft_path = out_dir / "linkedin.md"
     infographic_path = out_dir / "infographic.png"
-    state: dict = {"post": None, "not_found": False, "infographic_tried": False, "reference": None, "accessories": []}
+    state: dict = {"post": None, "not_found": False, "infographic_tried": False, "accessories": None}
+    chosen = infographic.templates[template]  # picked by the user, checked by the caller
+    required = list(chosen.requires)
 
     @tool
     async def read_post() -> str:
@@ -131,49 +151,43 @@ async def run_post_me(
         return "Draft saved."
 
     @tool
-    def choose_visuals(reference: str, accessories: list[str]) -> str:
-        """Choose the example layout and the accessories for the infographic, by name.
-        Can be called again to change the choice, until the infographic is generated."""
+    def choose_visuals(accessories: list[str]) -> str:
+        """Choose extra accessories for the infographic, by name. The template's
+        required ones are always included. Can be called again to change the
+        choice, until the infographic is generated."""
         # The rules live here, not in the prompt: a bad choice is refused with the
         # reason, so the agent can correct it.
-        if reference not in infographic.references:
-            return f"Refused: reference must be one of {', '.join(infographic.references)}."
         if len(set(accessories)) != len(accessories):
             return "Refused: an accessory is listed twice."
         unknown = [a for a in accessories if a not in infographic.accessories]
         if unknown:
             return f"Refused: unknown accessories {', '.join(unknown)}."
-        not_requested = [a for a in accessories if infographic.accessories[a].only_on_request and a not in use]
-        if not_requested:
-            return f"Refused: {', '.join(not_requested)} can only be used when requested."
-        chosen = list(use) + [a for a in accessories if a not in use]  # requested ones always go in
-        if len(chosen) > settings.max_accessories:
-            return f"Refused: at most {settings.max_accessories} accessories in total, including requested ones."
-        state["reference"], state["accessories"] = reference, chosen
-        return f"Chosen: {reference} with {', '.join(chosen) or 'no accessories'}."
+        picked = required + [a for a in accessories if a not in required]
+        if len(picked) > settings.max_accessories:
+            return f"Refused: at most {settings.max_accessories} accessories in total, including required ones."
+        state["accessories"] = picked
+        return f"Chosen: {template} with {', '.join(picked) or 'no accessories'}."
 
     @tool
     async def generate_infographic(prompt: str) -> str:
         """Generate the infographic with the chosen visuals. `prompt` is its content."""
         if state["post"] is None:
             return "Refused: read the post first."
-        if state["reference"] is None:
-            return "Refused: choose the visuals first with choose_visuals."
+        if state["accessories"] is None:
+            return "Refused: choose the accessories first with choose_visuals."
         if state["infographic_tried"]:
             return "Refused: the infographic was already attempted."
         state["infographic_tried"] = True
-        # The template's description is always added here, in code, so it
-        # applies even if the agent leaves it out of its prompt.
+        # Both sets of instructions are always added here, in code, so they
+        # apply even if the agent leaves them out of its prompt.
         full_prompt = (
-            "Create an infographic following the example layout image below.\n\n"
-            f"Template description:\n{infographic.description}\n\nContent:\n{prompt}"
+            "Create an infographic following the example image below.\n\n"
+            f"General instructions:\n{infographic.instructions}\n\n"
+            f"Template instructions:\n{chosen.description}\n\n"
+            f"Content:\n{prompt}"
         )
-        # Only now are image files read: just the chosen ones.
-        references = [
-            infographic.references[state["reference"]].reference(
-                "Example layout and style. Match it, but use the new content:"
-            )
-        ]
+        # Only now are image files read: just the ones in use.
+        references = [chosen.reference("Example of this template. Match its layout and style, but use the new content:")]
         for name in state["accessories"]:
             visual = infographic.accessories[name]
             references.append(visual.reference(f"Accessory '{name}'. {visual.description}"))
@@ -185,13 +199,15 @@ async def run_post_me(
         return "Infographic saved."
 
     tools = [read_post, read_linkedin_template, save_draft, choose_visuals, generate_infographic]
-    # Plain concatenation: the description and labels may contain braces.
+    # Plain concatenation: the instructions and labels may contain braces.
     system_prompt = (
         SYSTEM_PROMPT.replace("{max_accessories}", str(settings.max_accessories))
-        + "\n\nVisuals catalog:\n"
-        + visuals_catalog(infographic, use)
-        + "\n\nInfographic template description:\n"
-        + infographic.description
+        + "\n\nAccessories:\n"
+        + visuals_catalog(infographic, template)
+        + "\n\nGeneral infographic instructions:\n"
+        + infographic.instructions
+        + f"\n\nInstructions for the chosen template ({template}):\n"
+        + chosen.description
     )
     await run_agent(text_model, tools, system_prompt, f"Post ID: {post_id}", settings)
 
@@ -201,4 +217,4 @@ async def run_post_me(
         raise GenerationFailed("The LinkedIn draft was not written")
     if not infographic_path.is_file():
         raise GenerationFailed("The infographic was not generated")
-    return PostMeResult(draft_path.read_text(), infographic_path, state["reference"], state["accessories"])
+    return PostMeResult(draft_path.read_text(), infographic_path, template, state["accessories"])

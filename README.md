@@ -32,16 +32,17 @@ flowchart LR
 flowchart TD
     subgraph once [Once, when adding an image]
         L1[nopitools-assets] --> L2[Optimize: 384 px PNG<br/>or 768 px WEBP]
-        L2 --> L3[Gemini drafts a label<br/>you can edit it]
+        L2 --> L3[Gemini drafts a label,<br/>or a template's instructions<br/>you can edit them]
     end
     subgraph run [Every run: the agent]
         S1[read_post<br/>from Directus via MCP] --> S2[read_linkedin_template]
         S2 --> S3[save_draft]
-        S3 --> S4[choose_visuals<br/>reads labels only:<br/>1 reference + up to 3 accessories]
+        S3 --> S4[choose_visuals<br/>reads labels only:<br/>extra accessories, up to 3 in total<br/>with the template's required ones]
         S4 -- refused, with the reason --> S4
         S4 --> S5[generate_infographic<br/>loads only the chosen images]
     end
     L3 -. labels .-> S4
+    T[request: template] -. instructions + image<br/>+ required accessories .-> S4
     S5 --> O[linkedin.md + infographic.png]
 ```
 
@@ -115,7 +116,7 @@ Outputs are reserved before generation starts and aren't refunded if it fails, s
 cp -r examples/templates templates
 ```
 
-Then replace them with your own: your voice in `linkedin.md`, your brand in `infographic/template.md`, and your own images. The example images are simple placeholders.
+Then replace them with your own: your voice in `linkedin.md`, your brand in `infographic/instructions.md`, a layout per template in `infographic/templates/`, and your own images. The example images are simple placeholders.
 
 ### What goes where
 
@@ -126,30 +127,41 @@ templates/
 ├── icon-references/          Icon me: images of your character (all are sent every time)
 ├── linkedin.md               Post me: guide for the LinkedIn text
 └── infographic/
-    ├── template.md           text description of the layout, style and content rules
-    ├── references/           example infographics, each with a label (<name>.webp + <name>.md)
+    ├── instructions.md       rules for every infographic: tone, brand, canvas, content
+    ├── templates/            one folder per template the request can pick:
+    │   └── <name>/             reference.webp  an example infographic
+    │                           instructions.md how this one is built and where its accessories go
     └── accessories/          images the infographic may use: faces, logo, illustration…
                               each with a label (<name>.png + <name>.md)
 ```
 
-### Accessories and labels
+### Instructions, templates and accessories
 
-Each reference and accessory has a label next to it, describing what it is and when to use it:
+The infographic's instructions come in two levels:
+
+- `infographic/instructions.md`: what every infographic shares (tone, brand, canvas, content rules).
+- `infographic/templates/<name>/instructions.md`: how one template is built, part by part, and where its accessories go. Its front matter has a one-line `summary` for clients, and the accessories it can't do without:
 
 ```
 ---
-only_on_request: false
+summary: Like plain, plus a big illustration of the author top right.
+requires: [pointing]
 ---
+## Layout, from top to bottom
+1. Kicker ...
+```
+
+Each accessory has a label next to it, describing what it is and when to use it:
+
+```
 Small winking face. Right after the headline's last word, for playful posts.
 ```
 
 Post me works in three steps:
 
-1. **Labelling, once:** when you add an image, Gemini drafts its label from the image. Edit it if you like.
-2. **Choosing, each run:** the agent reads only the labels (text, no images) and picks one reference and up to `MAX_ACCESSORIES` accessories (default 3) that fit the post. Code checks the choice.
-3. **Generating:** only the chosen images are read and sent to the image model, each with its label.
-
-Accessories labelled `only_on_request: true` are only used when the request asks for them (see Post me).
+1. **Labelling, once:** when you add an image, Gemini drafts an accessory's label, or a first version of a template's instructions. Edit them.
+2. **Choosing, each run:** the request names the template, which brings its instructions and required accessories. The agent reads the accessories' labels (text, no images) and may add others that fit the post, up to `MAX_ACCESSORIES` in total (default 3). Code checks the choice.
+3. **Generating:** the image model gets both sets of instructions word for word, the template's example image, and the accessories in use, each with its label.
 
 ### Adding images
 
@@ -158,9 +170,10 @@ The `nopitools-assets` command resizes and compresses each image, saves it in th
 ```bash
 uv run nopitools-assets icon question.png --name question        # Icon me reference
 uv run nopitools-assets accessory wink.png --name wink            # label drafted by Gemini
-uv run nopitools-assets accessory me.png --name pointing --on-request \
+uv run nopitools-assets accessory me.png --name pointing \
   --description "Big illustration of the author. Top-right, about 20% of the width."
-uv run nopitools-assets reference example.png --name plain
+uv run nopitools-assets template example.png --name plain --summary "Cards and a footer link"
+uv run nopitools-assets template example-big.png --name with-illustration --requires pointing
 uv run nopitools-assets label accessory wink                     # redraft a label
 ```
 
@@ -170,7 +183,7 @@ With Claude Code, the `add-asset` skill (`.claude/skills/add-asset/`) does this 
 
 ### Keeping them small
 
-Every image sent costs tokens. Per Gemini's docs, an image up to 384×384 costs the minimum, and bigger ones are split into 768×768 tiles. So the command keeps accessories and icon references at up to 384 px (256-colour PNG, transparency kept) and references at 768 px (WEBP).
+Every image sent costs tokens. Per Gemini's docs, an image up to 384×384 costs the minimum, and bigger ones are split into 768×768 tiles. So the command keeps accessories and icon references at up to 384 px (256-colour PNG, transparency kept) and template images at 768 px (WEBP).
 
 Every template is checked before any of your daily limit is used. A missing, broken or unlabelled one gets `500` naming the file.
 
@@ -210,10 +223,10 @@ It uses 2 units of your daily limit.
 curl -X POST http://localhost:8000/post-me \
   -H "X-Client-Secret: $CLIENT_SECRET" \
   -H "Content-Type: application/json" \
-  -d '{"post_id": "42"}'
+  -d '{"post_id": "42", "template": "plain"}'
 ```
 
-Add `"use": ["pointing"]` to make sure an accessory is included. That's required for accessories labelled `only_on_request: true`; requested ones count towards `MAX_ACCESSORIES`.
+`template` is required: the infographic template to follow (see `GET /post-me/assets`). Its instructions and the accessories it requires are always included; the agent may add others that fit the post.
 
 Reply:
 
@@ -225,14 +238,14 @@ Reply:
 }
 ```
 
-The reply and the run's `meta.json` also say which reference and accessories the agent chose. The image model receives only those images, each with its label, plus `template.md` word for word.
+The reply and the run's `meta.json` also say which template and accessories were used. The image model receives only those images, each with its label, plus both sets of instructions word for word.
 
 Setup:
 
 1. In Directus, create a user whose role can only **read** your posts collection, and generate a token for it. Directus's MCP tools can also create, update and delete, so this read-only user is what keeps your content safe.
 2. Set `DIRECTUS_MCP_URL` (for example `http://localhost:8055/mcp`), `DIRECTUS_TOKEN` and `DIRECTUS_POSTS_COLLECTION` in `.env`.
 
-Responses: `404` if the post doesn't exist (or the token can't read it), `500` if a template is missing (no units used), `502` if Directus can't be reached or the draft or infographic wasn't produced.
+Responses: `422` if `template` is missing or unknown, or the body has a field it doesn't take (no units used), `404` if the post doesn't exist (or the token can't read it), `500` if a file is missing or a template requires an accessory that doesn't exist (no units used), `502` if Directus can't be reached or the draft or infographic wasn't produced.
 
 Always proofread the infographic: image models can misspell words.
 
@@ -254,13 +267,28 @@ Post me runs have `post_id`, `draft_file` and `infographic_file` instead of `var
 
 Each finished run writes a `meta.json` in its output folder; failed runs don't, so they aren't listed.
 
+## Listing the infographic assets
+
+```bash
+curl -H "X-Client-Secret: $CLIENT_SECRET" http://localhost:8000/post-me/assets
+```
+
+Returns what Post me can use for the infographic: the general instructions, the templates (summary, instructions, required accessories and example image) and the accessories (label and image). Images come as data URLs, ready for `<img src>`. Pass a template's name as `template`. It doesn't use your daily limit.
+
+```json
+{"instructions": "…instructions.md…",
+ "templates": [{"name": "with-illustration", "summary": "…", "requires": ["pointing"],
+                "instructions": "…", "image": "data:image/webp;base64,…"}],
+ "accessories": [{"name": "pointing", "description": "…", "image": "data:image/png;base64,…"}]}
+```
+
 ## Logs
 
 Warnings print to the terminal running the server, prefixed `nopitools`. They show the real cause behind a vague response, for example the exact Directus error behind a `404`, or the text an image model sent instead of an image. Logs never include post content.
 
 ## Private folders
 
-`templates/` and `output/` are ignored by git, and the app creates them when it starts. Your templates, reference images and generated files stay on your machine.
+`templates/` and `output/` are ignored by git, and the app creates them when it starts. Your templates, images and generated files stay on your machine.
 
 ## Tests
 

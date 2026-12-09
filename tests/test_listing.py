@@ -1,10 +1,12 @@
+import base64
+
 import fakeredis
 from fastapi.testclient import TestClient
 
 from nopitools.api import create_app
 
 from .fakes import FakeImageModel, FakeToolModel, call, done, png_bytes
-from .test_post_me import HAPPY, found, templates  # noqa: F401  (fixture)
+from .test_post_me import HAPPY, IMAGES, found, templates  # noqa: F401  (fixture)
 
 
 def client_for(settings, script, **kw):
@@ -46,7 +48,7 @@ def test_failed_runs_are_not_listed_when_empty(settings):
 
 
 def test_lists_post_runs(settings, templates):
-    made = client_for(settings, HAPPY).post("/post-me", json={"post_id": "42"}).json()
+    made = client_for(settings, HAPPY).post("/post-me", json={"post_id": "42", "template": "plain"}).json()
     runs = client_for(settings, []).get("/post-me").json()["runs"]
     assert len(runs) == 1
     assert runs[0]["post_id"] == "42"
@@ -75,3 +77,45 @@ def test_listing_needs_secret_and_uses_no_units(settings):
     c = TestClient(app, headers={"X-Client-Secret": settings.client_secret})
     for _ in range(settings.daily_limit_per_ip + 2):
         assert c.get("/post-me").status_code == 200
+
+
+def test_lists_infographic_assets(settings, templates):
+    r = client_for(settings, []).get("/post-me/assets")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["instructions"] == "Brand colours teal and orange {not a placeholder}."
+    assert [t["name"] for t in body["templates"]] == ["plain", "with-mascot"]
+    mascot_template = body["templates"][1]
+    assert mascot_template["summary"] == "Summary of with-mascot."
+    assert mascot_template["instructions"] == "Instructions of with-mascot."
+    assert mascot_template["requires"] == ["mascot"]
+    assert [v["name"] for v in body["accessories"]] == ["logo", "mascot", "sticker", "wink"]
+    mascot = next(v for v in body["accessories"] if v["name"] == "mascot")
+    assert set(mascot) == {"name", "description", "image"}
+    assert mascot["description"] == "Label of mascot."
+    # Images come inline, so the client can show them without another request.
+    plain = body["templates"][0]
+    assert plain["image"] == "data:image/png;base64," + base64.b64encode(IMAGES["templates/plain"]).decode()
+
+
+def test_assets_need_templates(settings):
+    r = client_for(settings, []).get("/post-me/assets")
+    assert r.status_code == 500
+    assert "instructions.md" in r.json()["detail"]
+
+
+def test_assets_need_secret_and_use_no_units(settings, templates):
+    app = create_app(settings, redis=fakeredis.FakeAsyncRedis())
+    assert TestClient(app).get("/post-me/assets").status_code == 403
+    c = TestClient(app, headers={"X-Client-Secret": settings.client_secret})
+    for _ in range(settings.daily_limit_per_ip + 2):
+        assert c.get("/post-me/assets").status_code == 200
+
+
+def test_assets_report_a_template_requiring_more_than_the_max(settings, templates):
+    from nopitools.visuals import write_label
+
+    write_label(templates / "infographic" / "templates" / "plain" / "instructions.md", "Plain.",
+                ["wink", "logo", "sticker", "mascot"])
+    r = client_for(settings, []).get("/post-me/assets")
+    assert r.status_code == 500 and "MAX_ACCESSORIES" in r.json()["detail"]
