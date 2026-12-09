@@ -9,6 +9,73 @@ It is protected by a client secret and daily limits, so it can move to productio
 
 ## How it works
 
+### Architecture
+
+Code is grouped by tool. `api/` is the only HTTP layer: it validates the request and calls the tool, the tools do the work, and `core/` holds what they share. Arrows point to what each part uses; nothing points back up.
+
+```mermaid
+flowchart TD
+    client([Client]) -->|X-Client-Secret| mw
+
+    subgraph api ["api/  (HTTP only)"]
+        mw["middleware.py<br/>ClientSecretMiddleware<br/>403 before the body is read"]
+        server["server.py<br/>create_app: error to status, /health"]
+        r_icon["icon_me.py<br/>/icon-me"]
+        r_post["post_me.py<br/>/post-me, /post-me/assets"]
+        deps["deps.py<br/>settings, client IP,<br/>Gemini models, post loader"]
+        mw --> server
+        server --> r_icon
+        server --> r_post
+        r_icon --> deps
+        r_post --> deps
+    end
+
+    subgraph tools ["Tools"]
+        icon["icon_me/run.py<br/>icon agent"]
+        post["post_me/run.py<br/>post agent"]
+        visuals["post_me/visuals.py<br/>templates and accessories"]
+        directus["post_me/directus.py<br/>reads a post"]
+        post --> visuals
+        post --> directus
+    end
+
+    subgraph core ["core/  (shared)"]
+        agent["agent.py<br/>tool-calling loop"]
+        images["images.py<br/>image generation and checks"]
+        models["models.py<br/>Gemini models"]
+        quota["quota.py<br/>daily limits"]
+        runs["runs.py<br/>meta.json records"]
+    end
+
+    cli(["nopitools-assets<br/>assets/cli.py"]) --> visuals
+
+    r_icon --> icon
+    r_post --> post
+    r_icon & r_post --> quota
+    r_icon & r_post --> runs
+    deps --> models
+    deps --> directus
+    icon & post --> agent
+    icon & post --> images
+
+    models --> gemini[(Gemini)]
+    images --> gemini
+    quota --> redis[(Redis)]
+    directus --> dmcp[(Directus MCP)]
+    visuals --> files[("templates/")]
+    runs --> out[("output/")]
+```
+
+| Where | What it holds | Knows about HTTP? |
+|---|---|---|
+| `api/` | Middleware, one router per tool, request helpers (`deps.py`), error-to-status mapping (`server.py`) | Yes, only here |
+| `icon_me/`, `post_me/` | Each tool's agent and the files it reads | No |
+| `core/` | Agent loop, image helpers, Gemini models, daily quota, run records | No |
+| `assets/` | The `nopitools-assets` command for adding images to `templates/` | No |
+| `config.py` | Settings from `.env`, read by everything | No |
+
+Adding a tool means a package next to `icon_me/` and a router in `api/`, included in `server.py`.
+
 ### Every request
 
 Checks run cheapest first, and nothing is spent until everything that can fail for free has passed.
