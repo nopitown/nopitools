@@ -7,10 +7,13 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
+from ..config import Settings
 from ..core.quota import reserve
 from ..core.runs import list_runs, save_meta
+from ..post_me import directus
 from ..post_me.run import LINKEDIN_TEMPLATE, load_infographic, run_post_me
-from .deps import client_ip, gemini, post_loader, settings_of
+from .client import client_ip
+from .gemini import gemini
 
 router = APIRouter(prefix="/post-me")
 
@@ -26,9 +29,21 @@ class PostMeRequest(BaseModel):
     template: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
 
+def _post_loader(request: Request):
+    """How to load a post: the one given to create_app, or Directus. Checked
+    before reserving units, so a missing Directus URL never costs units."""
+    state = request.app.state
+    settings: Settings = state.settings
+    if state.post_loader is not None:
+        return state.post_loader
+    if not settings.directus_mcp_url:
+        raise HTTPException(500, "Directus is not configured: set DIRECTUS_MCP_URL")
+    return lambda post_id: directus.load_post(settings, post_id)
+
+
 @router.post("")
 async def post_me(request: Request, body: PostMeRequest) -> dict:
-    settings = settings_of(request)
+    settings: Settings = request.app.state.settings
     # 1. Templates must exist before spending any allowance.
     templates_dir = settings.data_dir / "templates"
     if not (templates_dir / LINKEDIN_TEMPLATE).is_file():
@@ -38,7 +53,7 @@ async def post_me(request: Request, body: PostMeRequest) -> dict:
     if chosen is None:
         raise HTTPException(422, f"Unknown template; choose one of: {', '.join(infographic.templates)}")
     text_model, image_model = gemini(request)
-    load_post = post_loader(request)
+    load_post = _post_loader(request)
 
     # 2. Reserve two units: the draft and the infographic.
     await reserve(request.app.state.redis, settings, client_ip(request), 2)
@@ -61,7 +76,7 @@ async def post_me(request: Request, body: PostMeRequest) -> dict:
 def list_post_assets(request: Request) -> dict:
     """What the infographic can use, images inline: a client can show the
     templates and pick one for `template` without another request."""
-    settings = settings_of(request)
+    settings: Settings = request.app.state.settings
     infographic = load_infographic(settings.data_dir / "templates", settings.max_accessories)
     return {
         "instructions": infographic.instructions,
@@ -81,4 +96,4 @@ def list_post_assets(request: Request) -> dict:
 
 @router.get("")
 def list_post_runs(request: Request, limit: Annotated[int, Query(ge=1, le=200)] = 50) -> dict:
-    return {"runs": list_runs(settings_of(request).data_dir / "output" / "post-me", limit)}
+    return {"runs": list_runs(request.app.state.settings.data_dir / "output" / "post-me", limit)}

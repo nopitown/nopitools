@@ -51,7 +51,7 @@ def create_app(
     app.add_middleware(ClientSecretMiddleware, secret=settings.client_secret)
     app.state.settings = settings
     app.state.redis = redis or aioredis.from_url(settings.redis_url)
-    # Real Gemini models are built on first use (see deps.gemini), so the app starts without a key.
+    # Real Gemini models are built on first use (see gemini.py), so the app starts without a key.
     app.state.text_model = text_model
     app.state.image_model = image_model
     app.state.post_loader = post_loader

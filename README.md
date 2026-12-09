@@ -22,12 +22,13 @@ flowchart TD
         server["server.py<br/>create_app: error to status, /health"]
         r_icon["icon_me.py<br/>/icon-me"]
         r_post["post_me.py<br/>/post-me, /post-me/assets"]
-        deps["deps.py<br/>settings, client IP,<br/>Gemini models, post loader"]
+        client_ip["client.py<br/>caller's IP"]
+        gem["gemini.py<br/>models, built on first use"]
         mw --> server
         server --> r_icon
         server --> r_post
-        r_icon --> deps
-        r_post --> deps
+        r_icon & r_post --> client_ip
+        r_icon & r_post --> gem
     end
 
     subgraph tools ["Tools"]
@@ -53,8 +54,8 @@ flowchart TD
     r_post --> post
     r_icon & r_post --> quota
     r_icon & r_post --> runs
-    deps --> models
-    deps --> directus
+    gem --> models
+    r_post --> directus
     icon & post --> agent
     icon & post --> images
 
@@ -68,7 +69,7 @@ flowchart TD
 
 | Where | What it holds | Knows about HTTP? |
 |---|---|---|
-| `api/` | Middleware, one router per tool, request helpers (`deps.py`), error-to-status mapping (`server.py`) | Yes, only here |
+| `api/` | Middleware, one router per tool (with its own request checks, like Post me's Directus loader), the caller's IP (`client.py`), the Gemini models (`gemini.py`), error-to-status mapping (`server.py`) | Yes, only here |
 | `icon_me/`, `post_me/` | Each tool's agent and the files it reads | No |
 | `core/` | Agent loop, image helpers, Gemini models, daily quota, run records | No |
 | `assets/` | The `nopitools-assets` command for adding images to `templates/` | No |

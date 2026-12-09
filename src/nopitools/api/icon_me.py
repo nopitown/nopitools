@@ -6,10 +6,12 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict
 
+from ..config import Settings
 from ..core.quota import reserve
 from ..core.runs import list_runs, save_meta
 from ..icon_me.run import load_icon_references, run_icon_me
-from .deps import client_ip, gemini, settings_of
+from .client import client_ip
+from .gemini import gemini
 
 router = APIRouter(prefix="/icon-me")
 
@@ -22,7 +24,7 @@ class IconMeRequest(BaseModel):
 
 @router.post("")
 async def icon_me(request: Request, body: IconMeRequest) -> dict:
-    settings = settings_of(request)
+    settings: Settings = request.app.state.settings
     # 1. Validate everything before spending any allowance.
     variations = [v.strip() for v in body.variations]
     if not variations or any(not v for v in variations):
@@ -47,4 +49,4 @@ async def icon_me(request: Request, body: IconMeRequest) -> dict:
 
 @router.get("")
 def list_icon_runs(request: Request, limit: Annotated[int, Query(ge=1, le=200)] = 50) -> dict:
-    return {"runs": list_runs(settings_of(request).data_dir / "output" / "icon-me", limit)}
+    return {"runs": list_runs(request.app.state.settings.data_dir / "output" / "icon-me", limit)}
