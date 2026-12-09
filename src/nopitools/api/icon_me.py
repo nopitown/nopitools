@@ -10,7 +10,7 @@ from ..config import Settings
 from ..core.runs import list_runs, save_meta
 from ..icon_me.run import load_icon_references, run_icon_me
 from .gemini import gemini
-from .rate_limit import reserve_units
+from .rate_limit import reserve_for_caller
 
 router = APIRouter(prefix="/icon-me")
 
@@ -36,7 +36,7 @@ async def icon_me(request: Request, body: IconMeRequest) -> dict:
     text_model, image_model = gemini(request)
 
     # 2. Reserve one unit per icon.
-    await reserve_units(request, len(variations))
+    await reserve_for_caller(request, len(variations))
 
     # 3. Generate.
     out_dir = settings.data_dir / "output" / "icon-me" / uuid.uuid4().hex[:12]

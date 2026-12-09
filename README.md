@@ -22,7 +22,7 @@ flowchart TD
         server["server.py<br/>create_app: error to status, /health"]
         r_icon["icon_me.py<br/>/icon-me"]
         r_post["post_me.py<br/>/post-me, /post-me/assets"]
-        limit["rate_limit.py<br/>caller's IP, reserve units"]
+        limit["rate_limit.py<br/>reserve_for_caller, caller_ip"]
         gem["gemini.py<br/>models, built on first use"]
         mw --> server
         server --> r_icon
@@ -69,7 +69,7 @@ flowchart TD
 
 | Where | What it holds | Knows about HTTP? |
 |---|---|---|
-| `api/` | Middleware, one router per tool (with its own request checks, like Post me's Directus loader), the daily limit as seen from HTTP: caller's IP and reserving units (`rate_limit.py`), the Gemini models (`gemini.py`), error-to-status mapping (`server.py`) | Yes, only here |
+| `api/` | Middleware, one router per tool (with its own request checks, like Post me's Directus loader), the daily limit as seen from HTTP: reserving units for the caller and finding their IP (`rate_limit.py`), the Gemini models (`gemini.py`), error-to-status mapping (`server.py`) | Yes, only here |
 | `icon_me/`, `post_me/` | Each tool's agent and the files it reads | No |
 | `core/` | Agent loop, image helpers, Gemini models, daily quota, run records | No |
 | `assets/` | The `nopitools-assets` command for adding images to `templates/` | No |

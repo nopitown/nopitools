@@ -12,7 +12,7 @@ from ..core.runs import list_runs, save_meta
 from ..post_me import directus
 from ..post_me.run import LINKEDIN_TEMPLATE, load_infographic, run_post_me
 from .gemini import gemini
-from .rate_limit import reserve_units
+from .rate_limit import reserve_for_caller
 
 router = APIRouter(prefix="/post-me")
 
@@ -55,7 +55,7 @@ async def post_me(request: Request, body: PostMeRequest) -> dict:
     load_post = _post_loader(request)
 
     # 2. Reserve two units: the draft and the infographic.
-    await reserve_units(request, 2)
+    await reserve_for_caller(request, 2)
 
     # 3. Generate.
     out_dir = settings.data_dir / "output" / "post-me" / uuid.uuid4().hex[:12]
