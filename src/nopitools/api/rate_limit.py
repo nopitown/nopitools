@@ -1,8 +1,17 @@
-"""Who is calling: the caller's IP, used for the per-IP daily limit."""
+"""The daily limits, from the HTTP side: who is calling, and reserving units
+for them. The counting itself (Redis) is in core/quota.py."""
 
 from fastapi import Request
 
 from ..config import Settings
+from ..core.quota import reserve
+
+
+async def reserve_units(request: Request, units: int) -> None:
+    """Reserves `units` outputs for the caller today, or raises QuotaExceeded /
+    QuotaUnavailable. Routes call it only after every free check has passed."""
+    state = request.app.state
+    await reserve(state.redis, state.settings, client_ip(request), units)
 
 
 def client_ip(request: Request) -> str:
