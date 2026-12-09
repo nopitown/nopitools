@@ -1,5 +1,19 @@
+# Python / tools
 .venv/
-.env
 __pycache__/
 *.pyc
-output/
+.pytest_cache/
+
+# Secrets: any .env file except the example
+.env
+.env.*
+!.env.example
+
+# Private material: templates, reference images, uploads and generated files
+/templates/
+/input/
+/output/
+
+# Local tooling
+.superpowers/
+.DS_Store

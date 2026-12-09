@@ -1,0 +1,13 @@
+# Local Redis for the daily limits. The app itself runs with uv, not Docker.
+services:
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"  # only reachable from this machine
+    volumes:
+      - redis-data:/data        # counts survive restarts
+    restart: unless-stopped
+
+volumes:
+  redis-data:
