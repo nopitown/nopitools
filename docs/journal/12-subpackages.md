@@ -12,12 +12,13 @@ nopitools/
   core/      agent, images, models   (shared by every tool)
   icon_me/   run
   post_me/   run, visuals, directus
-  api/       server, quota, security, runs
+  api/       server, icon_me, post_me, deps, quota, security, runs
   assets/    cli
 ```
 
 - **Grouped by tool, not by layer.** What changes together lives together: a new Post me feature touches `post_me/`, not three folders.
 - **`core/` is what tools share.** The agent loop, image helpers and the Gemini models. `config.py` stays at the top because everything reads it.
+- **The API has one file per tool.** `api/icon_me.py` and `api/post_me.py` each hold an `APIRouter` with their routes and request models. `api/server.py` only builds the app: the client secret, error responses, `/health` and the routers. `api/deps.py` has what routes share: settings, the Gemini models and the post loader. Routes call those directly, after validating the request, so a bad request still gets its 422 before any setup check, and both come before reserving units.
 - **Commands didn't change.** `uvicorn nopitools.api:app` still works: `api/__init__.py` builds the app on first access. `nopitools-assets` now points to `nopitools.assets.cli:main`.
 
 ## What we learned
