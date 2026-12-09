@@ -132,15 +132,6 @@ def test_agent_that_generates_nothing_is_502(settings, redis, references):
     assert image_model.calls == 0
 
 
-def test_missing_gemini_config_uses_no_units(settings, redis, references):
-    settings.gemini_api_key = ""
-    client = TestClient(create_app(settings, redis=redis), headers={"X-Client-Secret": settings.client_secret})
-    r = post(client, ["waving"])
-    assert r.status_code == 500
-    assert "Gemini" in r.json()["detail"]
-    assert used(redis) is None
-
-
 def test_agent_stops_at_call_limit(settings):
     @tool
     def ping() -> str:

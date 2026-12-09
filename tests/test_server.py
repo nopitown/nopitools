@@ -23,9 +23,18 @@ def test_docs_are_disabled(client, settings):
     assert client.get("/openapi.json", headers=h).status_code == 404
 
 
+GEMINI = {"gemini_api_key": "k", "text_model": "t", "image_model": "i"}
+
+
 def test_app_refuses_to_start_without_secret():
-    with pytest.raises(ValidationError):
-        Settings(_env_file=None, client_secret="")
+    with pytest.raises(ValidationError, match="client_secret"):
+        Settings(_env_file=None, client_secret="", **GEMINI)
+
+
+@pytest.mark.parametrize("missing", list(GEMINI))
+def test_app_refuses_to_start_without_gemini(missing):
+    with pytest.raises(ValidationError, match=missing):
+        Settings(_env_file=None, client_secret="s" * 32, **{**GEMINI, missing: ""})
 
 
 def test_secret_checked_before_body_is_read(settings):
@@ -44,6 +53,8 @@ def test_module_exposes_app_for_uvicorn(monkeypatch, tmp_path):
 
     monkeypatch.chdir(tmp_path)  # no .env here
     monkeypatch.setenv("CLIENT_SECRET", "s" * 32)
+    for name, value in GEMINI.items():
+        monkeypatch.setenv(name.upper(), value)
     assert isinstance(api.app, FastAPI)
 
 

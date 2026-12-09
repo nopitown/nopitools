@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from ..config import Settings
+from ..core import models
 from ..core.images import GenerationFailed, TemplateError
 from ..core.quota import QuotaExceeded, QuotaUnavailable
 from ..post_me.directus import PostNotFound
@@ -51,9 +52,10 @@ def create_app(
     app.add_middleware(ClientSecretMiddleware, secret=settings.client_secret)
     app.state.settings = settings
     app.state.redis = redis or aioredis.from_url(settings.redis_url)
-    # Real Gemini models are built on first use (see gemini.py), so the app starts without a key.
-    app.state.text_model = text_model
-    app.state.image_model = image_model
+    # Settings already refused to load without Gemini's key and model names.
+    # Tests pass fake models instead.
+    app.state.text_model = text_model or models.text_model(settings)
+    app.state.image_model = image_model or models.image_model(settings)
     app.state.post_loader = post_loader
 
     for error, status in ERROR_STATUS.items():

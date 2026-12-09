@@ -11,7 +11,6 @@ from ..config import Settings
 from ..core.runs import list_runs, save_meta
 from ..post_me import directus
 from ..post_me.run import LINKEDIN_TEMPLATE, load_infographic, run_post_me
-from .gemini import gemini
 from .rate_limit import reserve_for_caller
 
 router = APIRouter(prefix="/post-me")
@@ -51,7 +50,7 @@ async def post_me(request: Request, body: PostMeRequest) -> dict:
     chosen = infographic.templates.get(body.template)
     if chosen is None:
         raise HTTPException(422, f"Unknown template; choose one of: {', '.join(infographic.templates)}")
-    text_model, image_model = gemini(request)
+    text_model, image_model = request.app.state.text_model, request.app.state.image_model
     load_post = _post_loader(request)
 
     # 2. Reserve two units: the draft and the infographic.

@@ -9,7 +9,6 @@ from pydantic import BaseModel, ConfigDict
 from ..config import Settings
 from ..core.runs import list_runs, save_meta
 from ..icon_me.run import load_icon_references, run_icon_me
-from .gemini import gemini
 from .rate_limit import reserve_for_caller
 
 router = APIRouter(prefix="/icon-me")
@@ -33,7 +32,7 @@ async def icon_me(request: Request, body: IconMeRequest) -> dict:
     if any(len(v) > settings.max_variation_chars for v in variations):
         raise HTTPException(422, f"Each variation can have at most {settings.max_variation_chars} characters")
     references = load_icon_references(settings.data_dir / "templates")
-    text_model, image_model = gemini(request)
+    text_model, image_model = request.app.state.text_model, request.app.state.image_model
 
     # 2. Reserve one unit per icon.
     await reserve_for_caller(request, len(variations))

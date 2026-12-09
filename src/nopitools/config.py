@@ -9,10 +9,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    # Gemini
-    gemini_api_key: str = ""
-    text_model: str = ""
-    image_model: str = ""
+    # Gemini: required, so the server refuses to start without them
+    gemini_api_key: str = Field(min_length=1)
+    text_model: str = Field(min_length=1)
+    image_model: str = Field(min_length=1)
 
     # Protection
     client_secret: str = Field(min_length=16)

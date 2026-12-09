@@ -6,7 +6,10 @@ from nopitools.config import Settings
 
 def fake_request(connected_ip: str, xff: str | None, trusted: str) -> Request:
     headers = [(b"x-forwarded-for", xff.encode())] if xff else []
-    settings = Settings(_env_file=None, client_secret="s" * 32, trusted_proxies=trusted)
+    settings = Settings(
+        _env_file=None, client_secret="s" * 32, trusted_proxies=trusted,
+        gemini_api_key="k", text_model="t", image_model="i",
+    )
 
     class State:
         pass
