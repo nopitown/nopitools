@@ -9,8 +9,7 @@ from pydantic import BaseModel, ConfigDict
 from ..core.quota import reserve
 from ..core.runs import list_runs, save_meta
 from ..icon_me.run import load_icon_references, run_icon_me
-from .deps import gemini, settings_of
-from .security import client_ip
+from .deps import client_ip, gemini, settings_of
 
 router = APIRouter(prefix="/icon-me")
 

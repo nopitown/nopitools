@@ -11,7 +11,7 @@ from ..core.images import GenerationFailed, TemplateError
 from ..core.quota import QuotaExceeded, QuotaUnavailable
 from ..post_me.directus import PostNotFound
 from . import icon_me, post_me
-from .security import ClientSecretMiddleware
+from .middleware import ClientSecretMiddleware
 
 # Each error a tool raises, as an HTTP status. TemplateError is a setup problem.
 ERROR_STATUS = {

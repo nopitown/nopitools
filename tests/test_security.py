@@ -3,7 +3,7 @@ from pydantic import ValidationError
 from starlette.requests import Request
 
 from nopitools.config import Settings
-from nopitools.api.security import client_ip
+from nopitools.api.deps import client_ip
 
 
 def fake_request(peer: str, xff: str | None, trusted: str) -> Request:

@@ -1,4 +1,5 @@
-"""What the routes share: settings and the models and loaders built on first use.
+"""What the routes share: settings, the caller's IP, and the models and loaders
+built on first use.
 
 Routes call these directly, after validating the request and before reserving
 units, so setup problems never cost units."""
@@ -36,3 +37,21 @@ def post_loader(request: Request):
     if not settings.directus_mcp_url:
         raise HTTPException(500, "Directus is not configured: set DIRECTUS_MCP_URL")
     return lambda post_id: directus.load_post(settings, post_id)
+
+
+def client_ip(request: Request) -> str:
+    """The connecting address. X-Forwarded-For is only believed when the
+    connection comes from a configured trusted proxy, because anyone can
+    send that header."""
+    settings: Settings = request.app.state.settings
+    peer = request.client.host if request.client else "unknown"
+    trusted = settings.trusted_proxy_set
+    if peer not in trusted:
+        return peer
+    hops = [h.strip() for h in request.headers.get("x-forwarded-for", "").split(",") if h.strip()]
+    # Walk from the right: the first address that isn't one of our proxies
+    # is the real client. Entries further left could be forged.
+    for hop in reversed(hops):
+        if hop not in trusted:
+            return hop
+    return peer
