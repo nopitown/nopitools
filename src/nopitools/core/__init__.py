@@ -1,1 +1,1 @@
-"""Shared building blocks: settings-driven models, the agent loop and image helpers."""
+"""Shared building blocks: the agent loop, image helpers, Gemini models, daily quota and run records."""

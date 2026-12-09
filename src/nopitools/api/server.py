@@ -8,9 +8,9 @@ from fastapi.responses import JSONResponse
 
 from ..config import Settings
 from ..core.images import GenerationFailed, TemplateError
+from ..core.quota import QuotaExceeded, QuotaUnavailable
 from ..post_me.directus import PostNotFound
 from . import icon_me, post_me
-from .quota import QuotaExceeded, QuotaUnavailable
 from .security import ClientSecretMiddleware
 
 # Each error a tool raises, as an HTTP status. TemplateError is a setup problem.

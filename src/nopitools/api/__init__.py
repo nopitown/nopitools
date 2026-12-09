@@ -1,4 +1,4 @@
-"""The HTTP API: routes, client secret, daily quota and the list of past runs."""
+"""The HTTP API: one router per tool, the client secret and error responses."""
 
 from .server import create_app
 

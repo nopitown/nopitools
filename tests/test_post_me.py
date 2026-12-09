@@ -9,7 +9,7 @@ from langchain_core.tools import StructuredTool, ToolException
 
 from nopitools.api import create_app
 from nopitools.post_me.directus import PostNotFound, fetch_post
-from nopitools.api.quota import ip_key
+from nopitools.core.quota import ip_key
 from nopitools.post_me.visuals import write_label
 
 from .fakes import FakeImageModel, FakeToolModel, call, done, png_bytes

@@ -5,8 +5,8 @@ import fakeredis
 import pytest
 import redis.asyncio as aioredis
 
-from nopitools.api import quota
-from nopitools.api.quota import QuotaExceeded, QuotaUnavailable, reserve
+from nopitools.core import quota
+from nopitools.core.quota import QuotaExceeded, QuotaUnavailable, reserve
 
 
 @pytest.fixture
