@@ -31,8 +31,8 @@ from pathlib import Path
 
 from PIL import Image
 
-from .images import Reference, TemplateError, image_files, image_type
-from .visuals import TEMPLATE_IMAGE, TEMPLATE_INSTRUCTIONS, draft_label, parse_label, write_label
+from ..core.images import Reference, TemplateError, image_files, image_type
+from ..post_me.visuals import TEMPLATE_IMAGE, TEMPLATE_INSTRUCTIONS, draft_label, parse_label, write_label
 
 DRAWING_MAX = 384
 REFERENCE_MAX = 768
@@ -243,8 +243,8 @@ def label_asset(
 def _label_model():
     """The Gemini text model from .env, or None if it isn't configured."""
     try:
-        from . import models
-        from .config import Settings
+        from ..config import Settings
+        from ..core import models
 
         settings = Settings()
         if not (settings.gemini_api_key and settings.text_model):

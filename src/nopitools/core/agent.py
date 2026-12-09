@@ -9,7 +9,7 @@ from langchain.agents.middleware.tool_call_limit import ToolCallLimitExceededErr
 from langchain_core.messages import HumanMessage
 from langgraph.errors import GraphRecursionError
 
-from .config import Settings
+from ..config import Settings
 from .images import GenerationFailed
 
 log = logging.getLogger("nopitools")

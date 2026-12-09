@@ -5,7 +5,7 @@ import secrets
 
 from fastapi import Request
 
-from .config import Settings
+from ..config import Settings
 
 
 class ClientSecretMiddleware:

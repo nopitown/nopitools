@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
-from nopitools.icon_me import load_icon_references
-from nopitools.post_me import LINKEDIN_TEMPLATE, load_infographic
+from nopitools.icon_me.run import load_icon_references
+from nopitools.post_me.run import LINKEDIN_TEMPLATE, load_infographic
 
 EXAMPLES = Path(__file__).parent.parent / "examples" / "templates"
 

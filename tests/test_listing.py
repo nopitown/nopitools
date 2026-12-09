@@ -113,7 +113,7 @@ def test_assets_need_secret_and_use_no_units(settings, templates):
 
 
 def test_assets_report_a_template_requiring_more_than_the_max(settings, templates):
-    from nopitools.visuals import write_label
+    from nopitools.post_me.visuals import write_label
 
     write_label(templates / "infographic" / "templates" / "plain" / "instructions.md", "Plain.",
                 ["wink", "logo", "sticker", "mascot"])

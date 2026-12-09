@@ -6,10 +6,10 @@ import pytest
 from fastapi.testclient import TestClient
 from langchain_core.tools import tool
 
-from nopitools.agent import run_agent
+from nopitools.core.agent import run_agent
 from nopitools.api import create_app
-from nopitools.images import GenerationFailed
-from nopitools.quota import ip_key
+from nopitools.core.images import GenerationFailed
+from nopitools.api.quota import ip_key
 
 from .fakes import FakeImageModel, FakeToolModel, call, done, png_bytes
 

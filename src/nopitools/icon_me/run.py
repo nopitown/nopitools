@@ -4,9 +4,9 @@ from pathlib import Path
 
 from langchain_core.tools import tool
 
-from .agent import run_agent
-from .config import Settings
-from .images import GenerationFailed, Reference, TemplateError, generate_image, image_files, load_reference
+from ..config import Settings
+from ..core.agent import run_agent
+from ..core.images import GenerationFailed, Reference, TemplateError, generate_image, image_files, load_reference
 
 REFERENCES_DIR = "icon-references"
 

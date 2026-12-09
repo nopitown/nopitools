@@ -2,7 +2,7 @@
 
 from langchain_google_genai import ChatGoogleGenerativeAI, Modality
 
-from .config import Settings
+from ..config import Settings
 
 
 def text_model(settings: Settings) -> ChatGoogleGenerativeAI:

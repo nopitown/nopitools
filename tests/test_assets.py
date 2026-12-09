@@ -1,10 +1,10 @@
 import pytest
 from PIL import Image
 
-from nopitools.assets import AssetError, add_asset, label_asset, main
-from nopitools.icon_me import load_icon_references
-from nopitools.post_me import load_infographic
-from nopitools.visuals import load_catalog, parse_label
+from nopitools.assets.cli import AssetError, add_asset, label_asset, main
+from nopitools.icon_me.run import load_icon_references
+from nopitools.post_me.run import load_infographic
+from nopitools.post_me.visuals import load_catalog, parse_label
 
 from .fakes import FakeLabelModel
 

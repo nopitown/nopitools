@@ -9,12 +9,13 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
-from . import directus, models
-from .config import Settings
-from .directus import PostNotFound
-from .icon_me import load_icon_references, run_icon_me
-from .images import GenerationFailed, TemplateError
-from .post_me import LINKEDIN_TEMPLATE, load_infographic, run_post_me
+from ..config import Settings
+from ..core import models
+from ..core.images import GenerationFailed, TemplateError
+from ..icon_me.run import load_icon_references, run_icon_me
+from ..post_me import directus
+from ..post_me.directus import PostNotFound
+from ..post_me.run import LINKEDIN_TEMPLATE, load_infographic, run_post_me
 from .quota import QuotaExceeded, QuotaUnavailable, reserve
 from .runs import list_runs, save_meta
 from .security import ClientSecretMiddleware, client_ip
@@ -195,13 +196,3 @@ def create_app(
         return {"runs": list_runs(settings.data_dir / "output" / "post-me", limit)}
 
     return app
-
-
-def __getattr__(name: str):
-    """Lets `uvicorn nopitools.api:app` work. The app is built on first access
-    (reading `.env` then), so importing this module never needs settings."""
-    if name == "app":
-        global app
-        app = create_app()
-        return app
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -8,9 +8,9 @@ from fastapi.testclient import TestClient
 from langchain_core.tools import StructuredTool, ToolException
 
 from nopitools.api import create_app
-from nopitools.directus import PostNotFound, fetch_post
-from nopitools.quota import ip_key
-from nopitools.visuals import write_label
+from nopitools.post_me.directus import PostNotFound, fetch_post
+from nopitools.api.quota import ip_key
+from nopitools.post_me.visuals import write_label
 
 from .fakes import FakeImageModel, FakeToolModel, call, done, png_bytes
 
@@ -166,7 +166,7 @@ def test_no_accessories_is_fine(settings, redis, templates):
 
 
 def test_catalog_splits_required_and_other_accessories(settings, templates):
-    from nopitools.post_me import load_infographic, visuals_catalog
+    from nopitools.post_me.run import load_infographic, visuals_catalog
 
     catalog = visuals_catalog(load_infographic(templates), "with-mascot")
     required, others = catalog.split("Other accessories")

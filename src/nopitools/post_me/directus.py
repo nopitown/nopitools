@@ -9,8 +9,8 @@ import logging
 from langchain_core.tools import ToolException
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
-from .config import Settings
-from .images import GenerationFailed
+from ..config import Settings
+from ..core.images import GenerationFailed
 
 
 log = logging.getLogger("nopitools")

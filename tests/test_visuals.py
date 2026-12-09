@@ -1,7 +1,7 @@
 import pytest
 
-from nopitools.images import TemplateError
-from nopitools.visuals import load_catalog, load_templates, parse_label, write_label
+from nopitools.core.images import TemplateError
+from nopitools.post_me.visuals import load_catalog, load_templates, parse_label, write_label
 
 from .fakes import png_bytes
 

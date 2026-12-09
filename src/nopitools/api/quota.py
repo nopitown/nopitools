@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime
 
 from redis.exceptions import RedisError
 
-from .config import Settings
+from ..config import Settings
 
 TTL_SECONDS = 48 * 3600
 

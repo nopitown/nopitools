@@ -29,7 +29,7 @@ from pathlib import Path
 
 from langchain_core.messages import HumanMessage
 
-from .images import Reference, TemplateError, image_files, image_type
+from ..core.images import Reference, TemplateError, image_files, image_type
 
 
 @dataclass(frozen=True)

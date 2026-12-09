@@ -6,10 +6,10 @@ from pathlib import Path
 
 from langchain_core.tools import tool
 
-from .agent import run_agent
-from .config import Settings
+from ..config import Settings
+from ..core.agent import run_agent
+from ..core.images import GenerationFailed, TemplateError, generate_image
 from .directus import PostNotFound
-from .images import GenerationFailed, TemplateError, generate_image
 from .visuals import Visual, load_catalog, load_templates
 
 LINKEDIN_TEMPLATE = "linkedin.md"
