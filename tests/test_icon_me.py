@@ -5,6 +5,7 @@ import fakeredis
 import pytest
 from fastapi.testclient import TestClient
 from langchain_core.tools import tool
+from PIL import Image
 
 from nopitools.core.agent import run_agent
 from nopitools.api import create_app
@@ -47,7 +48,10 @@ def sent_images(image_model, call_index=0) -> list[str]:
     return [b["image_url"]["url"] for b in image_model.prompts[call_index][0].content if b.get("type") == "image_url"]
 
 
-def test_creates_one_file_per_variation(settings, redis, references):
+@pytest.mark.parametrize("custom_output", [False, True])
+def test_creates_one_file_per_variation(settings, redis, references, custom_output):
+    if custom_output:
+        settings.output_dir = settings.data_dir.parent / f"{settings.data_dir.name}-custom-output"
     script = [
         call("generate_icon", "1", variation_index=0, prompt="waving"),
         call("generate_icon", "2", variation_index=1, prompt="with a laptop"),
@@ -58,9 +62,14 @@ def test_creates_one_file_per_variation(settings, redis, references):
     assert r.status_code == 200, r.text
     files = r.json()["files"]
     assert len(files) == 2
-    assert all((settings.data_dir / f).is_file() for f in files)
+    for file in files:
+        with Image.open(settings.data_dir / file) as icon:
+            assert icon.format == "PNG"
+            assert icon.mode == "RGBA"
+            assert icon.getchannel("A").getextrema() == (0, 255)
     assert used(redis) == 2
     assert image_model.calls == 2
+    assert client.get("/icon-me").json()["runs"][0]["files"] == files
 
 
 def test_every_reference_is_sent(settings, redis, references):
@@ -97,9 +106,10 @@ def test_rejects_too_long_variation(settings, redis, references):
     assert used(redis) is None
 
 
-def test_text_only_reply_is_502(settings, redis, references):
+@pytest.mark.parametrize("reply", ["text", "opaque"])
+def test_reply_without_transparent_icon_is_502(settings, redis, references, reply):
     client, _ = make_client(
-        settings, redis, [call("generate_icon", variation_index=0, prompt="p"), done()], FakeImageModel(returns="text")
+        settings, redis, [call("generate_icon", variation_index=0, prompt="p"), done()], FakeImageModel(returns=reply)
     )
     assert post(client, ["waving"]).status_code == 502
     assert not any((settings.data_dir / "output").rglob("*.png"))

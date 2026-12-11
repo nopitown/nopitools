@@ -10,9 +10,9 @@ __pycache__/
 !.env.example
 
 # Private material: templates, reference images, uploads and generated files
-/templates/
+/templates
 /input/
-/output/
+/output
 
 # Local tooling
 .superpowers/

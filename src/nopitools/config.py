@@ -39,8 +39,19 @@ class Settings(BaseSettings):
     directus_token: str = ""
     directus_posts_collection: str = "posts"
 
-    # Root folder holding templates/ and output/
+    # Relative output paths are based on the data directory.
     data_dir: Path = Path(".")
+    output_dir: Path = Path("output")
+
+    @property
+    def output_root(self) -> Path:
+        return self.data_dir / self.output_dir
+
+    def output_path(self, path: Path) -> str:
+        """Keep paths under DATA_DIR relative in API responses."""
+        if path.is_relative_to(self.data_dir):
+            return str(path.relative_to(self.data_dir))
+        return str(path.absolute())
 
     @property
     def trusted_proxy_set(self) -> set[str]:

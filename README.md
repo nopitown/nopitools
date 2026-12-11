@@ -255,9 +255,15 @@ Every template is checked before any of your daily limit is used. A missing, bro
 
 Generated images use the proportion in `IMAGE_ASPECT_RATIO` (default `1:1`).
 
+`OUTPUT_DIR` defaults to `output` relative to `DATA_DIR`. You can also set an absolute path. Both endpoints use this directory for new files and run history.
+
+Orca's worktree setup links `templates/` and `output/` to the primary checkout so worktrees share references and generated files. The setup leaves existing directories in place to preserve local data.
+
 ## Icon me
 
 Describe each variation you want. Your images in `templates/icon-references/` are always sent as the reference, so there's nothing to upload. Each variation becomes one icon and uses 1 unit of your daily limit.
+
+Set `IMAGE_MODEL=gemini-nano-banana-3` for Icon me. The endpoint requests PNGs with native alpha transparency from Gemini and rejects images without a visible icon on a transparent background.
 
 ```bash
 curl -X POST http://localhost:8000/icon-me \
