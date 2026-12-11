@@ -65,6 +65,20 @@ def test_counters_expire(r, settings):
     run(go())
 
 
+def test_later_reservation_keeps_ttl(r, settings):
+    async def go():
+        await reserve(r, settings, "a", 1)
+        keys = await r.keys("quota:*")
+        assert len(keys) == 2
+        for key in keys:
+            await r.expire(key, 100)
+        await reserve(r, settings, "a", 1)
+        for key in keys:
+            assert 0 < await r.ttl(key) <= 100
+
+    run(go())
+
+
 def test_redis_down_raises_unavailable(settings):
     class Down:
         async def eval(self, *a, **k):
