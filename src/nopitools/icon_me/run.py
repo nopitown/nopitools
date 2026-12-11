@@ -17,7 +17,7 @@ to describe its face in detail. You get a numbered list of variations. For each 
 call `generate_icon` exactly once with its index and an image prompt. Each prompt should:
 - ask for the same character, colours and drawing style as the reference images
 - show the requested variation clearly
-- use a simple composition that still reads at small sizes, on a plain background
+- use a simple composition with a clear silhouette and transparent margins
 
 Never call `generate_icon` twice for the same index. When every variation is done
 (or has failed), reply with a one-line summary."""
@@ -46,7 +46,9 @@ async def run_icon_me(
             return f"Refused: variation {variation_index} was already attempted."
         attempted.add(variation_index)
         try:
-            png = await generate_image(image_model, prompt, references)
+            png = await generate_image(
+                image_model, prompt, references, transparent_aspect_ratio=settings.image_aspect_ratio
+            )
         except GenerationFailed as e:
             return f"Failed: {e}"
         paths[variation_index].write_bytes(png)

@@ -1,4 +1,5 @@
 scripts:
   setup: |
+    set -e
+    sh scripts/link-worktree-data.sh
     uv sync
-    

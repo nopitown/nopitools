@@ -38,13 +38,13 @@ async def icon_me(request: Request, body: IconMeRequest) -> dict:
     await reserve_for_caller(request, len(variations))
 
     # 3. Generate.
-    out_dir = settings.data_dir / "output" / "icon-me" / uuid.uuid4().hex[:12]
+    out_dir = settings.output_root / "icon-me" / uuid.uuid4().hex[:12]
     paths = await run_icon_me(text_model, image_model, references, variations, out_dir, settings)
-    files = [str(p.relative_to(settings.data_dir)) for p in paths]
+    files = [settings.output_path(p) for p in paths]
     save_meta(out_dir, {"variations": variations, "files": files})
     return {"files": files}
 
 
 @router.get("")
 def list_icon_runs(request: Request, limit: Annotated[int, Query(ge=1, le=200)] = 50) -> dict:
-    return {"runs": list_runs(request.app.state.settings.data_dir / "output" / "icon-me", limit)}
+    return {"runs": list_runs(request.app.state.settings.output_root / "icon-me", limit)}

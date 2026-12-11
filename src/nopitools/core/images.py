@@ -81,18 +81,27 @@ def _image_from_reply(reply: AIMessage) -> bytes | None:
     return None
 
 
-def to_png(data: bytes) -> bytes:
+def to_png(data: bytes, *, transparent: bool = False) -> bytes:
     """Re-encode as PNG. Also proves the bytes are a real image."""
     try:
         with Image.open(io.BytesIO(data)) as img:
+            if transparent:
+                img = img.convert("RGBA")
+                min_alpha, max_alpha = img.getchannel("A").getextrema()
+                if min_alpha >= 16 or max_alpha < 16:
+                    raise GenerationFailed("Image model returned no visible icon on a transparent background")
             buf = io.BytesIO()
             img.save(buf, "PNG")
             return buf.getvalue()
+    except GenerationFailed:
+        raise
     except Exception as e:
         raise GenerationFailed("Image model returned an unreadable image") from e
 
 
-async def generate_image(model, prompt: str, references: list[Reference]) -> bytes:
+async def generate_image(
+    model, prompt: str, references: list[Reference], *, transparent_aspect_ratio: str | None = None
+) -> bytes:
     """Ask the image model for one picture, guided by `references`. Returns PNG bytes.
 
     Each reference is preceded by its note, so the model knows what it's for."""
@@ -103,8 +112,14 @@ async def generate_image(model, prompt: str, references: list[Reference]) -> byt
         data_url = f"data:{ref.mime};base64,{base64.b64encode(ref.data).decode()}"
         content.append({"type": "image_url", "image_url": {"url": data_url}})
     message = HumanMessage(content=content)
+    image_options = {}
+    if transparent_aspect_ratio is not None:
+        image_options["image_config"] = {
+            "aspect_ratio": transparent_aspect_ratio,
+            "background": "TRANSPARENT",
+        }
     try:
-        reply = await model.ainvoke([message])
+        reply = await model.ainvoke([message], **image_options)
     except Exception as e:
         log.warning("Image model call failed: %r", e)
         raise GenerationFailed(f"Image model error: {type(e).__name__}") from e
@@ -113,4 +128,4 @@ async def generate_image(model, prompt: str, references: list[Reference]) -> byt
         text = reply.text if isinstance(reply.text, str) else ""
         log.warning("Image model replied without an image: %s", text[:300])
         raise GenerationFailed("Image model replied without an image")
-    return to_png(image)
+    return to_png(image, transparent=transparent_aspect_ratio is not None)

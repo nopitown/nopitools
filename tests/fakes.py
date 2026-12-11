@@ -60,8 +60,16 @@ class FakeImageModel(BaseChatModel):
     def _generate(self, messages, stop=None, run_manager=None, **kwargs: Any) -> ChatResult:
         self.calls += 1
         self.prompts.append(messages)
-        if self.returns == "image":
-            url = "data:image/png;base64," + base64.b64encode(png_bytes("blue")).decode()
+        if self.returns in {"image", "opaque"}:
+            if kwargs.get("image_config", {}).get("background") == "TRANSPARENT" and self.returns == "image":
+                icon = Image.new("RGBA", (8, 8))
+                icon.paste("blue", (2, 2, 6, 6))
+                buf = io.BytesIO()
+                icon.save(buf, "PNG")
+                png = buf.getvalue()
+            else:
+                png = png_bytes("blue")
+            url = "data:image/png;base64," + base64.b64encode(png).decode()
             content = [{"type": "text", "text": "Here you go"}, {"type": "image_url", "image_url": {"url": url}}]
         else:
             content = "I can't make that image."

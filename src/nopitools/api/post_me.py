@@ -57,13 +57,13 @@ async def post_me(request: Request, body: PostMeRequest) -> dict:
     await reserve_for_caller(request, 2)
 
     # 3. Generate.
-    out_dir = settings.data_dir / "output" / "post-me" / uuid.uuid4().hex[:12]
+    out_dir = settings.output_root / "post-me" / uuid.uuid4().hex[:12]
     result = await run_post_me(
         text_model, image_model, body.post_id, load_post, templates_dir, infographic, body.template, out_dir, settings
     )
     files = {
-        "draft_file": str((out_dir / "linkedin.md").relative_to(settings.data_dir)),
-        "infographic_file": str(result.infographic.relative_to(settings.data_dir)),
+        "draft_file": settings.output_path(out_dir / "linkedin.md"),
+        "infographic_file": settings.output_path(result.infographic),
     }
     visuals = {"template": result.template, "accessories": result.accessories}
     save_meta(out_dir, {"post_id": body.post_id, **visuals, **files})
@@ -94,4 +94,4 @@ def list_post_assets(request: Request) -> dict:
 
 @router.get("")
 def list_post_runs(request: Request, limit: Annotated[int, Query(ge=1, le=200)] = 50) -> dict:
-    return {"runs": list_runs(request.app.state.settings.data_dir / "output" / "post-me", limit)}
+    return {"runs": list_runs(request.app.state.settings.output_root / "post-me", limit)}
